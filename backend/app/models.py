@@ -1,0 +1,64 @@
+"""Modelos Pydantic. Valores sempre em centavos (inteiro)."""
+from typing import Annotated, Any
+
+from pydantic import BaseModel, Field, StringConstraints
+
+MAX_CENTAVOS = 10**12
+ANO_MES_RE = r"^\d{4}-(0[1-9]|1[0-2])$"
+
+AnoMes = Annotated[str, StringConstraints(pattern=ANO_MES_RE)]
+Categoria = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+
+
+class LancamentoIn(BaseModel):
+    categoria: Categoria
+    saida_centavos: int = Field(0, ge=0, le=MAX_CENTAVOS)
+    entrada_centavos: int = Field(0, ge=0, le=MAX_CENTAVOS)
+
+
+class Lancamento(LancamentoIn):
+    id: int
+    ordem: int
+
+
+class MesIn(BaseModel):
+    ano_mes: AnoMes
+
+
+class Resumo(BaseModel):
+    total_saidas: int
+    total_entradas: int
+    diferenca: int
+
+
+class Mes(BaseModel):
+    ano_mes: str
+    copiado_de: str | None = None
+    criado_em: str
+
+
+class MesDetalhe(Mes):
+    lancamentos: list[Lancamento]
+    resumo: Resumo
+
+
+class ComparacaoMes(BaseModel):
+    ano_mes: str
+    total_entradas: int
+    total_saidas: int
+    saldo: int
+
+
+class ChatIn(BaseModel):
+    mensagem: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    sobra_pct: float = Field(10, ge=0, le=100)
+
+
+class AnaliseIn(BaseModel):
+    sobra_pct: float = Field(10, ge=0, le=100)
+
+
+class ChatOut(BaseModel):
+    resposta: str
+    intencao: str
+    dados: dict[str, Any] = {}
