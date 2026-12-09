@@ -121,3 +121,50 @@ def test_persistencia_apos_reiniciar(tmp_path, monkeypatch):
         _dezembro(c)
     with TestClient(app) as c:  # novo ciclo de vida = "reinício"
         assert len(c.get("/api/meses/2026-12/lancamentos").json()) == 5
+
+
+def test_criar_lancamento_idempotente_com_chave(client):
+    client.post("/api/meses", json={"ano_mes": "2026-12"})
+    corpo = {"categoria": "Mercado", "saida_centavos": 5000, "chave_cliente": "chave-abc-12345"}
+    a = client.post("/api/meses/2026-12/lancamentos", json=corpo).json()
+    b = client.post("/api/meses/2026-12/lancamentos", json=corpo).json()  # reenvio (resposta perdida)
+    assert a["id"] == b["id"]
+    assert len(client.get("/api/meses/2026-12/lancamentos").json()) == 1
+    assert client.post("/api/meses/2026-12/lancamentos", json={**corpo, "chave_cliente": "curta"}).status_code == 422
+
+
+def test_migracao_adiciona_coluna_em_banco_antigo(tmp_path, monkeypatch):
+    import sqlite3
+
+    caminho = tmp_path / "antigo.db"
+    con = sqlite3.connect(caminho)
+    con.executescript(
+        """CREATE TABLE meses (ano_mes TEXT PRIMARY KEY, criado_em TEXT NOT NULL DEFAULT (datetime('now')), copiado_de TEXT);
+           CREATE TABLE lancamentos (id INTEGER PRIMARY KEY AUTOINCREMENT, ano_mes TEXT NOT NULL, categoria TEXT NOT NULL,
+             saida_centavos INTEGER NOT NULL DEFAULT 0, entrada_centavos INTEGER NOT NULL DEFAULT 0, ordem INTEGER NOT NULL DEFAULT 0);
+           INSERT INTO meses (ano_mes) VALUES ('2026-10');
+           INSERT INTO lancamentos (ano_mes, categoria, saida_centavos) VALUES ('2026-10', 'Velho', 123);"""
+    )
+    con.commit()
+    con.close()
+    monkeypatch.setenv("DB_PATH", str(caminho))
+    from app.main import app
+
+    with TestClient(app) as c:  # sobe e migra sem perder dados
+        assert c.get("/api/meses/2026-10/lancamentos").json()[0]["categoria"] == "Velho"
+        r = c.post("/api/meses/2026-10/lancamentos", json={"categoria": "Novo", "chave_cliente": "chave-xyz-98765"})
+        assert r.status_code == 201
+
+
+def test_requisicoes_em_paralelo_nao_geram_500(client):
+    """Regressão: a conexão SQLite era criada e fechada em threads diferentes do pool (500 intermitente)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    _dezembro(client)
+
+    def chamar(i):
+        return client.get("/api/meses/2026-12" if i % 2 else "/api/meses").status_code
+
+    with ThreadPoolExecutor(max_workers=24) as pool:
+        codigos = list(pool.map(chamar, range(600)))
+    assert set(codigos) == {200}, {c: codigos.count(c) for c in set(codigos)}

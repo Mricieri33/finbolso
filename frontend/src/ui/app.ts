@@ -1,5 +1,7 @@
 import { mesMaisRecente, rotuloMes } from "../domain/calculos";
-import { api, aoMudarOffline, ErroRede } from "../api/cliente";
+import { api, aoMudarOffline, ErroRede, marcarOffline } from "../api/cliente";
+import { aplicarOperacoes } from "../domain/fila";
+import { lerFila, pendentes, sincronizar } from "../sync/fila";
 import { criarBackup } from "./backup";
 import { criarChat } from "./chat";
 import { criarComparacao } from "./comparacao";
@@ -13,7 +15,7 @@ const CHAVE_ULTIMO = "finbolso.ultimoMes";
 
 /** Monta a aplicação dentro de `raiz`. Devolve ganchos usados pelo módulo PWA. */
 export function iniciarApp(raiz: HTMLElement) {
-  const faixaOffline = h("div", { class: "faixa offline", role: "status", hidden: true }, "Offline — somente consulta");
+  const faixaOffline = h("div", { class: "faixa offline", role: "status", hidden: true });
   const slotPwa = h("div", { class: "slot-pwa" }); // avisos/botão do PWA entram aqui
   const botaoInstalar = h("button", { type: "button", class: "btn secundario pequeno", hidden: true, id: "btn-instalar" }, "Instalar app");
   const seletor = h("select", { "aria-label": "Mês" });
@@ -25,7 +27,7 @@ export function iniciarApp(raiz: HTMLElement) {
   const abaComp = h("button", { type: "button", role: "tab", onclick: () => mudarAba("comparacao") }, "Comparação");
   const caixaResumo = h("div", { class: "resumo" });
   const chat = criarChat();
-  const tabela = criarTabela(() => renderResumo(caixaResumo));
+  const tabela = criarTabela(() => { renderResumo(caixaResumo); atualizarFaixa(); }, () => void sincronizarAgora());
   const comparacao = criarComparacao();
   const backup = criarBackup();
   const botaoAnalisar = h("button", { type: "button", class: "btn", onclick: () => void chat.analisar() }, "Analisar mês");
@@ -83,18 +85,44 @@ export function iniciarApp(raiz: HTMLElement) {
     if (mostrar && d?.copiado_de) avisoCopia.textContent = `Valores copiados de ${rotuloMes(d.copiado_de)}. Revise antes de fechar.`;
   }
 
+  function atualizarFaixa() {
+    const n = pendentes();
+    const plural = n === 1 ? "alteração pendente" : "alterações pendentes";
+    if (estado.offline) {
+      faixaOffline.className = "faixa offline";
+      faixaOffline.textContent = "Offline — alterações ficam na fila e sincronizam quando o servidor voltar" + (n ? ` (${n} ${plural})` : "");
+    } else if (n > 0) {
+      faixaOffline.className = "faixa sync";
+      faixaOffline.textContent = `${n} ${plural} — sincronizando…`;
+    }
+    faixaOffline.hidden = !estado.offline && n === 0;
+  }
+
   function aplicarOffline() {
-    faixaOffline.hidden = !estado.offline;
-    botaoNovo.disabled = estado.offline;
+    atualizarFaixa();
+    botaoNovo.disabled = estado.offline; // criar mês copia o anterior no servidor
     chat.aplicarOffline();
     botaoAnalisar.disabled = estado.offline || !estado.mesAtual;
-    tabela.renderizar();
+    tabela.aplicarOffline();
     void backup.atualizar();
+  }
+
+  /** Envia a fila ao servidor (se houver pendência) e avisa o resultado. */
+  async function sincronizarAgora() {
+    if (pendentes() === 0) return;
+    const r = await sincronizar((de, para) => tabela.trocarId(de, para));
+    const feitas = r.sincronizadas + r.descartadas;
+    if (feitas > 0 && !r.indisponivel && estado.offline) marcarOffline(false); // o servidor respondeu: voltou
+    atualizarFaixa();
+    tabela.marcarPendentes();
+    if (r.sincronizadas > 0 && r.restantes === 0) aviso(`${r.sincronizadas} alteraç${r.sincronizadas === 1 ? "ão sincronizada" : "ões sincronizadas"}`);
+    if (r.descartadas > 0) aviso(`${r.descartadas} alteraç${r.descartadas === 1 ? "ão descartada" : "ões descartadas"}: o servidor recusou (conflito)`, true);
+    if (feitas > 0) void backup.atualizar();
   }
 
   async function abrirMes(anoMes: string) {
     try {
-      estado.detalhe = await api.obterMes(anoMes);
+      estado.detalhe = aplicarOperacoes(await api.obterMes(anoMes), lerFila());
       estado.mesAtual = anoMes;
       lembrarMes(anoMes);
     } catch (e) {
@@ -165,11 +193,13 @@ export function iniciarApp(raiz: HTMLElement) {
     estado.offline = off;
     aplicarOffline();
   });
-  window.addEventListener("online", () => void carregar());
+  window.addEventListener("online", () => void sincronizarAgora().then(carregar));
+  window.setInterval(() => !document.hidden && void sincronizarAgora(), 20_000);
+  document.addEventListener("visibilitychange", () => !document.hidden && void sincronizarAgora());
   window.setInterval(() => !document.hidden && void backup.atualizar(), 60_000);
 
   mudarAba("lancamentos");
-  void carregar().then(() => backup.atualizar());
+  void sincronizarAgora().then(carregar).then(() => backup.atualizar());
 
   return { slotPwa, botaoInstalar };
 }

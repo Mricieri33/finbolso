@@ -16,6 +16,11 @@ class LancamentoIn(BaseModel):
     entrada_centavos: int = Field(0, ge=0, le=MAX_CENTAVOS)
 
 
+class LancamentoCriar(LancamentoIn):
+    # Chave de idempotência gerada pelo app (fila offline): reenviar não duplica a linha.
+    chave_cliente: Annotated[str, StringConstraints(min_length=8, max_length=64)] | None = None
+
+
 class Lancamento(LancamentoIn):
     id: int
     ordem: int

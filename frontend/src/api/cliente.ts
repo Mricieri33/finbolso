@@ -24,6 +24,16 @@ export function aoMudarOffline(fn: OuvinteOffline): void {
   ouvinte = fn;
 }
 
+/** Força o estado offline (ex.: uma escrita falhou por falta de servidor). */
+export function marcarOffline(offline: boolean): void {
+  ouvinte(offline);
+}
+
+/** Erro de "servidor indisponível": sem rede ou 5xx (ex.: 502 do tailscale serve com o backend parado). */
+export function ehIndisponivel(e: unknown): boolean {
+  return e instanceof ErroRede || (e instanceof ErroApi && e.status >= 500);
+}
+
 async function requisitar<T>(metodo: string, url: string, corpo?: unknown): Promise<T> {
   let resp: Response;
   try {
@@ -56,8 +66,9 @@ export const api = {
   listarMeses: () => requisitar<Mes[]>("GET", "/api/meses"),
   criarMes: (anoMes: string) => requisitar<Mes>("POST", "/api/meses", { ano_mes: anoMes }),
   obterMes: (anoMes: string) => requisitar<MesDetalhe>("GET", base(anoMes)),
-  criarLancamento: (anoMes: string, l: LancamentoEntrada) =>
-    requisitar<Lancamento>("POST", `${base(anoMes)}/lancamentos`, l),
+  /** `chave` torna a criação idempotente: reenviar a mesma chave não duplica a linha. */
+  criarLancamento: (anoMes: string, l: LancamentoEntrada, chave?: string) =>
+    requisitar<Lancamento>("POST", `${base(anoMes)}/lancamentos`, chave ? { ...l, chave_cliente: chave } : l),
   atualizarLancamento: (anoMes: string, id: number, l: LancamentoEntrada) =>
     requisitar<Lancamento>("PUT", `${base(anoMes)}/lancamentos/${id}`, l),
   excluirLancamento: (anoMes: string, id: number) =>

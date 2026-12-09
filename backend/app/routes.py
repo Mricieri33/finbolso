@@ -8,7 +8,7 @@ from . import chat, events, repo
 from .backup import gerente
 from .db import get_conn
 from .models import (
-    ANO_MES_RE, AnaliseIn, ChatIn, ChatOut, ComparacaoMes, Lancamento, LancamentoIn,
+    ANO_MES_RE, AnaliseIn, ChatIn, ChatOut, ComparacaoMes, Lancamento, LancamentoCriar, LancamentoIn,
     Mes, MesDetalhe, MesIn, Resumo,
 )
 
@@ -54,9 +54,10 @@ def listar_lancamentos(ano_mes: AnoMesPath, conn: Conn):
 
 
 @router.post("/meses/{ano_mes}/lancamentos", response_model=Lancamento, status_code=201)
-def criar_lancamento(ano_mes: AnoMesPath, corpo: LancamentoIn, conn: Conn):
+def criar_lancamento(ano_mes: AnoMesPath, corpo: LancamentoCriar, conn: Conn):
     _mes_ou_404(conn, ano_mes)
-    novo = repo.criar_lancamento(conn, ano_mes, corpo.model_dump())
+    dados = corpo.model_dump(exclude={"chave_cliente"})
+    novo = repo.criar_lancamento(conn, ano_mes, dados, corpo.chave_cliente)
     events.alterado()
     return novo
 

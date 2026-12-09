@@ -59,15 +59,33 @@ def listar_lancamentos(conn: sqlite3.Connection, ano_mes: str) -> list[dict]:
     return [_lanc(r) for r in rows]
 
 
-def criar_lancamento(conn: sqlite3.Connection, ano_mes: str, dados: dict) -> dict:
+def _por_chave(conn: sqlite3.Connection, chave: str) -> dict | None:
+    row = conn.execute(
+        "SELECT id, categoria, saida_centavos, entrada_centavos, ordem "
+        "FROM lancamentos WHERE chave_cliente = ?",
+        (chave,),
+    ).fetchone()
+    return _lanc(row) if row else None
+
+
+def criar_lancamento(conn: sqlite3.Connection, ano_mes: str, dados: dict, chave: str | None = None) -> dict:
+    """Com `chave`, a criação é idempotente: a mesma chave devolve a linha já criada."""
+    if chave and (existente := _por_chave(conn, chave)):
+        return existente
     ordem = conn.execute(
         "SELECT COALESCE(MAX(ordem), 0) + 1 FROM lancamentos WHERE ano_mes = ?", (ano_mes,)
     ).fetchone()[0]
-    cur = conn.execute(
-        "INSERT INTO lancamentos (ano_mes, categoria, saida_centavos, entrada_centavos, ordem) "
-        "VALUES (?, ?, ?, ?, ?)",
-        (ano_mes, dados["categoria"], dados["saida_centavos"], dados["entrada_centavos"], ordem),
-    )
+    try:
+        cur = conn.execute(
+            "INSERT INTO lancamentos (ano_mes, categoria, saida_centavos, entrada_centavos, ordem, chave_cliente) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (ano_mes, dados["categoria"], dados["saida_centavos"], dados["entrada_centavos"], ordem, chave),
+        )
+    except sqlite3.IntegrityError:  # corrida: duas requisições com a mesma chave
+        conn.rollback()
+        if chave and (existente := _por_chave(conn, chave)):
+            return existente
+        raise
     conn.commit()
     return obter_lancamento(conn, ano_mes, cur.lastrowid)  # type: ignore[return-value]
 

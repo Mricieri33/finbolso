@@ -1,14 +1,20 @@
 import { calcularResumo } from "../domain/calculos";
 import { formatarNumero, parseReais } from "../domain/dinheiro";
-import type { Lancamento } from "../domain/tipos";
-import { api, ErroApi, ErroRede } from "../api/cliente";
+import { ehIdLocal, idsPendentes } from "../domain/fila";
+import type { Lancamento, LancamentoEntrada } from "../domain/tipos";
+import { api, ehIndisponivel, ErroApi, marcarOffline } from "../api/cliente";
+import { enfileirar, lerFila, novoId, novoIdLocal, pendentes } from "../sync/fila";
 import { aviso, h, limpar } from "./dom";
 import { estado } from "./estado";
 
 type Linha = HTMLTableRowElement & { cadeia?: Promise<void> };
 
-/** Tabela mensal: Tipo de gasto | Saída | Entrada. Salva cada linha ao sair do campo. */
-export function criarTabela(aoAlterar: () => void) {
+/**
+ * Tabela mensal: Tipo de gasto | Saída | Entrada. Salva cada linha ao sair do campo.
+ * Com o servidor no ar e a fila vazia grava direto. Offline (ou com fila pendente) a alteração
+ * entra na fila e é aplicada na tela na hora; `sincronizarAgora` envia quando der.
+ */
+export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void) {
   const corpo = h("tbody");
   const tabela = h(
     "table",
@@ -16,30 +22,55 @@ export function criarTabela(aoAlterar: () => void) {
     h("thead", {}, h("tr", {}, h("th", {}, "Categoria"), h("th", {}, "Saída (R$)"), h("th", {}, "Entrada (R$)"), h("th", { class: "acao" }, ""))),
     corpo,
   );
-  const botaoAdd = h("button", { type: "button", class: "btn secundario edita", onclick: () => adicionarLinha(true) }, "+ Adicionar linha");
-  const vazio = h("p", { class: "vazio" }, "Sem lançamentos neste mês. Toque em “+ Adicionar linha”.");
+  const botaoAdd = h("button", { type: "button", class: "btn secundario", onclick: () => adicionarLinha(true) }, "+ Adicionar linha");
+  const vazio = h("p", { class: "vazio" });
   const el = h("div", { class: "tabela-wrap" }, tabela, vazio, botaoAdd);
 
-  function campos(tr: HTMLElement): HTMLInputElement[] {
-    return [...tr.querySelectorAll<HTMLInputElement>("input")];
-  }
-
-  function todosCampos(): HTMLInputElement[] {
-    return [...corpo.querySelectorAll<HTMLInputElement>("input")];
-  }
+  const campos = (tr: HTMLElement) => [...tr.querySelectorAll<HTMLInputElement>("input")];
+  const todosCampos = () => [...corpo.querySelectorAll<HTMLInputElement>("input")];
 
   function aoTeclar(ev: KeyboardEvent) {
     if (ev.key !== "Enter") return;
     ev.preventDefault();
     const todos = todosCampos();
-    const i = todos.indexOf(ev.target as HTMLInputElement);
-    const proximo = todos[i + 1];
+    const proximo = todos[todos.indexOf(ev.target as HTMLInputElement) + 1];
     if (proximo) proximo.focus();
     else adicionarLinha(true);
   }
 
+  /** Marca as linhas com alteração ainda não enviada ao servidor. */
+  function marcarPendentes() {
+    const ids = idsPendentes(lerFila());
+    for (const tr of corpo.querySelectorAll<HTMLElement>("tr")) {
+      const id = Number(tr.dataset.id);
+      const pend = !!tr.dataset.id && (ids.has(id) || ehIdLocal(id));
+      tr.classList.toggle("pendente", pend);
+      tr.title = pend ? "Aguardando sincronização com o servidor" : "";
+    }
+  }
+
+  async function gravar(mes: string, id: number | null, dados: LancamentoEntrada, chave: string): Promise<Lancamento> {
+    const lista = estado.detalhe!.lancamentos;
+    const direto = !estado.offline && pendentes() === 0 && (id === null || !ehIdLocal(id));
+    if (direto) {
+      try {
+        return id === null ? await api.criarLancamento(mes, dados, chave) : await api.atualizarLancamento(mes, id, dados);
+      } catch (e) {
+        if (!ehIndisponivel(e)) throw e;
+        marcarOffline(true); // servidor caiu: segue pela fila
+      }
+    }
+    if (id === null) {
+      const idLocal = novoIdLocal();
+      enfileirar({ tipo: "criar", opId: novoId(), chave, mes, idLocal, dados });
+      return { id: idLocal, ordem: lista.reduce((m, l) => Math.max(m, l.ordem), 0) + 1, ...dados };
+    }
+    enfileirar({ tipo: "atualizar", opId: novoId(), mes, id, dados });
+    return { id, ordem: lista.find((l) => l.id === id)?.ordem ?? 0, ...dados };
+  }
+
   async function salvar(tr: Linha): Promise<void> {
-    if (estado.offline || !estado.detalhe) return;
+    if (!estado.detalhe) return;
     const [cat, sai, ent] = campos(tr) as [HTMLInputElement, HTMLInputElement, HTMLInputElement];
     const saida = parseReais(sai.value);
     const entrada = parseReais(ent.value);
@@ -49,17 +80,16 @@ export function criarTabela(aoAlterar: () => void) {
     const categoria = cat.value.trim();
     const novo = !tr.dataset.id;
     if (!categoria) {
-      cat.setAttribute("aria-invalid", String(!(novo && saida === 0 && entrada === 0)));
-      if (!(novo && saida === 0 && entrada === 0)) aviso("Informe a categoria", true);
+      const vazia = novo && saida === 0 && entrada === 0;
+      cat.setAttribute("aria-invalid", String(!vazia));
+      if (!vazia) aviso("Informe a categoria", true);
       return;
     }
     cat.setAttribute("aria-invalid", "false");
     const dados = { categoria, saida_centavos: saida, entrada_centavos: entrada };
-    const mes = estado.detalhe.ano_mes;
+    if (novo) tr.dataset.chave ||= novoId(); // mesma chave se a criação for repetida
     try {
-      const salvo: Lancamento = novo
-        ? await api.criarLancamento(mes, dados)
-        : await api.atualizarLancamento(mes, Number(tr.dataset.id), dados);
+      const salvo = await gravar(estado.detalhe.ano_mes, novo ? null : Number(tr.dataset.id), dados, tr.dataset.chave ?? novoId());
       tr.dataset.id = String(salvo.id);
       const lista = estado.detalhe.lancamentos;
       const idx = lista.findIndex((l) => l.id === salvo.id);
@@ -68,24 +98,51 @@ export function criarTabela(aoAlterar: () => void) {
       sai.value = saida ? formatarNumero(saida) : "";
       ent.value = entrada ? formatarNumero(entrada) : "";
       estado.detalhe.resumo = calcularResumo(lista);
+      marcarPendentes();
       aoAlterar();
+      if (pendentes() > 0) sincronizarAgora();
     } catch (e) {
-      aviso(e instanceof ErroRede ? "Sem conexão: não salvou" : e instanceof ErroApi ? e.message : "Erro ao salvar", true);
+      aviso(e instanceof ErroApi ? e.message : "Erro ao salvar", true);
     }
   }
 
-  function fila(tr: Linha) {
+  const fila = (tr: Linha) => {
     tr.cadeia = (tr.cadeia ?? Promise.resolve()).then(() => salvar(tr));
+  };
+
+  async function excluir(tr: Linha) {
+    const d = estado.detalhe;
+    if (!d) return;
+    const id = Number(tr.dataset.id);
+    const mes = d.ano_mes;
+    let direto = !estado.offline && pendentes() === 0 && !ehIdLocal(id);
+    if (direto) {
+      try {
+        await api.excluirLancamento(mes, id);
+      } catch (e) {
+        if (!ehIndisponivel(e)) throw e;
+        marcarOffline(true);
+        direto = false;
+      }
+    }
+    if (!direto) enfileirar({ tipo: "excluir", opId: novoId(), mes, id });
+    d.lancamentos = d.lancamentos.filter((x) => x.id !== id);
+    d.resumo = calcularResumo(d.lancamentos);
+    tr.remove();
+    atualizarVazio();
+    marcarPendentes();
+    aoAlterar();
+    if (pendentes() > 0) sincronizarAgora();
   }
 
   function criarLinha(l: Lancamento | null): Linha {
-    const desab = estado.offline;
+    const desab = !estado.detalhe;
     const campo = (rotulo: string, valor: string, extra: Record<string, unknown> = {}) =>
       h("input", { "aria-label": rotulo, value: valor, disabled: desab, enterkeyhint: "next", onkeydown: aoTeclar, onchange: () => fila(tr), ...extra });
     const cat = campo("Categoria", l?.categoria ?? "", { type: "text", maxlength: 60, autocomplete: "off", placeholder: "Ex.: Moradia" });
     const sai = campo("Valor da saída", l && l.saida_centavos ? formatarNumero(l.saida_centavos) : "", { type: "text", inputmode: "decimal", class: "num", placeholder: "0,00" });
     const ent = campo("Valor da entrada", l && l.entrada_centavos ? formatarNumero(l.entrada_centavos) : "", { type: "text", inputmode: "decimal", class: "num", placeholder: "0,00" });
-    const del = h("button", { type: "button", class: "btn icone perigo edita", "aria-label": "Excluir linha", disabled: desab }, "✕");
+    const del = h("button", { type: "button", class: "btn icone perigo", "aria-label": "Excluir linha", disabled: desab }, "✕");
     let armado: number | undefined;
     del.addEventListener("click", async () => {
       if (!tr.dataset.id) {
@@ -104,13 +161,7 @@ export function criarTabela(aoAlterar: () => void) {
       }
       window.clearTimeout(armado);
       try {
-        const id = Number(tr.dataset.id);
-        await api.excluirLancamento(estado.detalhe!.ano_mes, id);
-        estado.detalhe!.lancamentos = estado.detalhe!.lancamentos.filter((x) => x.id !== id);
-        estado.detalhe!.resumo = calcularResumo(estado.detalhe!.lancamentos);
-        tr.remove();
-        atualizarVazio();
-        aoAlterar();
+        await excluir(tr);
       } catch (e) {
         aviso(e instanceof ErroApi ? e.message : "Não foi possível excluir", true);
       }
@@ -124,21 +175,37 @@ export function criarTabela(aoAlterar: () => void) {
   }
 
   function adicionarLinha(foco: boolean) {
-    if (estado.offline || !estado.detalhe) return;
+    if (!estado.detalhe) return;
     const tr = criarLinha(null);
     corpo.append(tr);
     atualizarVazio();
     if (foco) campos(tr)[0]?.focus();
   }
 
+  /** Só ajusta botão e texto (sem recriar as linhas, para não perder o foco de quem digita). */
+  function aplicarOffline() {
+    botaoAdd.disabled = !estado.detalhe;
+    vazio.textContent = estado.offline
+      ? "Sem lançamentos neste mês. Toque em “+ Adicionar linha” (fica na fila até o servidor voltar)."
+      : "Sem lançamentos neste mês. Toque em “+ Adicionar linha”.";
+  }
+
   function renderizar() {
     limpar(corpo);
     const d = estado.detalhe;
     if (d) for (const l of d.lancamentos) corpo.append(criarLinha(l));
-    botaoAdd.disabled = estado.offline || !d;
-    vazio.textContent = estado.offline ? "Sem lançamentos neste mês." : "Sem lançamentos neste mês. Toque em “+ Adicionar linha”.";
+    aplicarOffline();
     atualizarVazio();
+    marcarPendentes();
   }
 
-  return { el, renderizar };
+  /** Depois que o servidor criou a linha, troca o id provisório pelo real (dados e tela). */
+  function trocarId(de: number, para: number) {
+    for (const tr of corpo.querySelectorAll<HTMLElement>("tr")) if (tr.dataset.id === String(de)) tr.dataset.id = String(para);
+    const l = estado.detalhe?.lancamentos.find((x) => x.id === de);
+    if (l) l.id = para;
+    marcarPendentes();
+  }
+
+  return { el, renderizar, aplicarOffline, marcarPendentes, trocarId };
 }
