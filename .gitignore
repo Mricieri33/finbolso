@@ -1,0 +1,26 @@
+# Dados e backups (nunca versionar)
+data/
+backups/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite*
+
+# Segredos e configuração local
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependências e build
+.venv/
+__pycache__/
+node_modules/
+frontend/dist/
+
+# Sistema e editores
+.DS_Store
+.vscode/
+.idea/
