@@ -10,6 +10,7 @@ from .backup import gerente
 from .config import get_settings
 from .db import init_db
 from .routes import router
+from .estatico import router as router_estatico
 
 
 @asynccontextmanager
@@ -39,3 +40,4 @@ app.add_middleware(
 )
 events.ao_alterar(gerente.agendar)
 app.include_router(router)
+app.include_router(router_estatico)  # catch-all: sempre por último

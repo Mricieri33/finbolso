@@ -136,6 +136,7 @@ export function criarTabela(aoAlterar: () => void) {
     const d = estado.detalhe;
     if (d) for (const l of d.lancamentos) corpo.append(criarLinha(l));
     botaoAdd.disabled = estado.offline || !d;
+    vazio.textContent = estado.offline ? "Sem lançamentos neste mês." : "Sem lançamentos neste mês. Toque em “+ Adicionar linha”.";
     atualizarVazio();
   }
 

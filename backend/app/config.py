@@ -16,6 +16,11 @@ def _int(nome: str, padrao: int) -> int:
         return padrao
 
 
+def _caminho(nome: str, padrao: str) -> Path:
+    p = Path(os.environ.get(nome) or padrao)
+    return p if p.is_absolute() else ROOT / p
+
+
 @dataclass(frozen=True)
 class Settings:
     port: int
@@ -26,6 +31,7 @@ class Settings:
     rclone_remote: str
     rclone_timeout_s: int
     dev_origin: str
+    frontend_dist: Path
 
 
 def get_settings() -> Settings:
@@ -42,4 +48,5 @@ def get_settings() -> Settings:
         rclone_remote=os.environ.get("RCLONE_REMOTE", "").strip(),
         rclone_timeout_s=_int("RCLONE_TIMEOUT_S", 120),
         dev_origin=os.environ.get("DEV_ORIGIN", "http://localhost:5173"),
+        frontend_dist=_caminho("FRONTEND_DIST", "frontend/dist"),
     )
