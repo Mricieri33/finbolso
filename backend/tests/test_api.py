@@ -1,4 +1,5 @@
 import pytest
+from ajuda import entrar
 from fastapi.testclient import TestClient
 
 
@@ -8,6 +9,7 @@ def client(tmp_path, monkeypatch):
     from app.main import app
 
     with TestClient(app) as c:
+        entrar(c)
         yield c
 
 
@@ -118,8 +120,10 @@ def test_persistencia_apos_reiniciar(tmp_path, monkeypatch):
     from app.main import app
 
     with TestClient(app) as c:
+        entrar(c)
         _dezembro(c)
     with TestClient(app) as c:  # novo ciclo de vida = "reinício"
+        entrar(c)
         assert len(c.get("/api/meses/2026-12/lancamentos").json()) == 5
 
 
@@ -151,6 +155,8 @@ def test_migracao_adiciona_coluna_em_banco_antigo(tmp_path, monkeypatch):
     from app.main import app
 
     with TestClient(app) as c:  # sobe e migra sem perder dados
+        assert caminho.with_name("antigo.db.pre-v2.bak").exists()  # cópia de segurança antes de migrar
+        entrar(c)  # a primeira conta herda os dados antigos (sem dono)
         assert c.get("/api/meses/2026-10/lancamentos").json()[0]["categoria"] == "Velho"
         r = c.post("/api/meses/2026-10/lancamentos", json={"categoria": "Novo", "chave_cliente": "chave-xyz-98765"})
         assert r.status_code == 201

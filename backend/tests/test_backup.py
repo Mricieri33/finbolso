@@ -4,6 +4,7 @@ import time
 from datetime import datetime, timedelta
 
 import pytest
+from ajuda import entrar
 from fastapi.testclient import TestClient
 
 from app import backup
@@ -31,6 +32,7 @@ def test_sobe_e_cria_backup_integro(amb):
     from app.main import app
 
     with TestClient(app) as c:
+        entrar(c)
         _lancar(c)
         gerente.fazer_backup(datetime(2030, 1, 1, 10, 0))
         arqs = listar_backups(amb)
@@ -74,6 +76,7 @@ def test_debounce_gera_um_backup_apos_varias_edicoes(amb, monkeypatch):
     original = gerente.fazer_backup
     monkeypatch.setattr(gerente, "_debounce_s", lambda: 0.6)
     with TestClient(app) as c:
+        entrar(c)
         monkeypatch.setattr(gerente, "fazer_backup", lambda *a, **k: (chamadas.append(1), original(*a, **k))[1])
         _lancar(c, 6)  # 7 alterações seguidas
         assert chamadas == []  # ainda dentro da janela
@@ -87,6 +90,7 @@ def test_backup_dir_vazio_sobe_e_avisa(tmp_path, monkeypatch, caplog):
     from app.main import app
 
     with TestClient(app) as c:
+        entrar(c)
         assert c.get("/api/meses").status_code == 200
         assert c.get("/api/backup/status").json()["configurado"] is False
         assert c.post("/api/backup").status_code == 503
@@ -101,6 +105,7 @@ def test_backup_dir_invalido_sobe_e_avisa(tmp_path, monkeypatch, caplog):
     from app.main import app
 
     with TestClient(app) as c:
+        entrar(c)
         assert c.get("/api/meses").status_code == 200
         assert c.get("/api/backup/status").json()["acessivel"] is False
     assert "backup local falhou" in caplog.text

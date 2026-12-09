@@ -9,7 +9,7 @@ from . import events
 from .backup import gerente
 from .config import get_settings
 from .db import init_db
-from .routes import router
+from .routes import router, router_auth
 from .estatico import router as router_estatico
 
 
@@ -36,8 +36,9 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[get_settings().dev_origin],
     allow_methods=["GET", "POST", "PUT", "DELETE"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "X-Finbolso"],
 )
 events.ao_alterar(gerente.agendar)
+app.include_router(router_auth)
 app.include_router(router)
 app.include_router(router_estatico)  # catch-all: sempre por último

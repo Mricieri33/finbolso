@@ -32,6 +32,7 @@ class Settings:
     rclone_timeout_s: int
     dev_origin: str
     frontend_dist: Path
+    sessao_dias: int
 
 
 def get_settings() -> Settings:
@@ -49,4 +50,5 @@ def get_settings() -> Settings:
         rclone_timeout_s=_int("RCLONE_TIMEOUT_S", 120),
         dev_origin=os.environ.get("DEV_ORIGIN", "http://localhost:5173"),
         frontend_dist=_caminho("FRONTEND_DIST", "frontend/dist"),
+        sessao_dias=_int("SESSAO_DIAS", 30),
     )

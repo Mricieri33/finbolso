@@ -52,7 +52,7 @@ def test_icone_png(client):
 def test_api_desconhecida_e_404_json_nao_html(client):
     r = client.get("/api/nao-existe")
     assert r.status_code == 404 and r.headers["content-type"].startswith("application/json")
-    assert client.get("/api/meses").json() == []  # a API real continua funcionando
+    assert client.get("/api/meses").status_code == 401  # a API real continua valendo (exige login)
 
 
 def test_nao_sai_da_pasta_dist(client):
@@ -68,4 +68,4 @@ def test_sem_build_devolve_404_claro(tmp_path, monkeypatch):
 
     with TestClient(app) as c:
         assert c.get("/").status_code == 404
-        assert c.get("/api/meses").status_code == 200
+        assert c.get("/api/meses").status_code == 401

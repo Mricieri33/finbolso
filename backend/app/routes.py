@@ -2,38 +2,108 @@
 import sqlite3
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 
-from . import chat, events, repo
+from . import auth, chat, events, repo
+from .auth import UsuarioAtual, exigir_cabecalho, usuario_atual
 from .backup import gerente
+from .config import get_settings
 from .db import get_conn
 from .models import (
-    ANO_MES_RE, AnaliseIn, ChatIn, ChatOut, ComparacaoMes, Lancamento, LancamentoCriar, LancamentoIn,
-    Mes, MesDetalhe, MesIn, Resumo,
+    ANO_MES_RE, AnaliseIn, CadastroIn, ChatIn, ChatOut, ComparacaoMes, Lancamento, LancamentoCriar,
+    LancamentoIn, LoginIn, Mes, MesDetalhe, MesIn, Resumo, UsuarioOut,
 )
 
-router = APIRouter(prefix="/api")
+# Rotas de dados: exigem login e o cabeçalho anti-CSRF nas escritas.
+router = APIRouter(prefix="/api", dependencies=[Depends(exigir_cabecalho), Depends(usuario_atual)])
+# Rotas de conta (login, cadastro...): só o cabeçalho anti-CSRF.
+router_auth = APIRouter(prefix="/api/auth", dependencies=[Depends(exigir_cabecalho)])
 
 Conn = Annotated[sqlite3.Connection, Depends(get_conn)]
 AnoMesPath = Annotated[str, Path(pattern=ANO_MES_RE, description="AAAA-MM")]
 
+ERRO_LOGIN = "E-mail ou senha incorretos"
 
-def _mes_ou_404(conn: sqlite3.Connection, ano_mes: str) -> dict:
-    mes = repo.obter_mes(conn, ano_mes)
+
+# ===================== conta =====================
+
+def _abrir_sessao(resp: Response, request: Request, conn: sqlite3.Connection, uid: int) -> None:
+    token = auth.criar_sessao(conn, uid)
+    resp.set_cookie(
+        auth.COOKIE, token, max_age=get_settings().sessao_dias * 86400, path="/",
+        httponly=True, samesite="strict", secure=auth.cookie_seguro(request),
+    )
+
+
+def _bloqueio(segundos: int) -> HTTPException:
+    return HTTPException(429, f"Muitas tentativas. Tente de novo em {segundos} s", headers={"Retry-After": str(segundos)})
+
+
+@router_auth.post("/login", response_model=UsuarioOut)
+def login(corpo: LoginIn, request: Request, resp: Response, conn: Conn):
+    chave = f"email:{corpo.email}"
+    if espera := auth.limite_login.restante(chave) or auth.limite_login_global.restante("global"):
+        raise _bloqueio(espera)
+    uid = auth.autenticar(conn, corpo.email, corpo.senha)
+    if uid is None:
+        auth.limite_login.falha(chave)
+        auth.limite_login_global.falha("global")
+        raise HTTPException(401, ERRO_LOGIN)
+    auth.limite_login.zerar(chave)
+    _abrir_sessao(resp, request, conn, uid)
+    return {"id": uid, "email": corpo.email}
+
+
+@router_auth.post("/cadastro", response_model=UsuarioOut, status_code=201)
+def cadastro(corpo: CadastroIn, request: Request, resp: Response, conn: Conn):
+    if espera := auth.limite_cadastro.restante("global"):
+        raise _bloqueio(espera)
+    if msg := auth.validar_senha(corpo.senha, corpo.email):
+        raise HTTPException(422, msg)
+    try:
+        uid = auth.cadastrar_com_convite(conn, corpo.convite, corpo.email, corpo.senha)
+    except auth.EmailJaCadastrado:
+        raise HTTPException(409, "Não foi possível concluir o cadastro")
+    if uid is None:
+        auth.limite_cadastro.falha("global")
+        raise HTTPException(400, "Convite inválido ou expirado")
+    _abrir_sessao(resp, request, conn, uid)
+    return {"id": uid, "email": corpo.email}
+
+
+@router_auth.post("/logout", status_code=204)
+def logout(request: Request, conn: Conn):
+    token = request.cookies.get(auth.COOKIE)
+    if token:
+        auth.encerrar_sessao(conn, token)
+    resp = Response(status_code=204)
+    resp.delete_cookie(auth.COOKIE, path="/")
+    return resp
+
+
+@router_auth.get("/eu", response_model=UsuarioOut)
+def eu(conn: Conn, usuario: Annotated[dict, Depends(usuario_atual)]):
+    return usuario
+
+
+# ===================== dados =====================
+
+def _mes_ou_404(conn: sqlite3.Connection, uid: int, ano_mes: str) -> dict:
+    mes = repo.obter_mes(conn, uid, ano_mes)
     if not mes:
         raise HTTPException(404, f"Mês {ano_mes} não existe")
     return mes
 
 
 @router.get("/meses", response_model=list[Mes])
-def listar_meses(conn: Conn):
-    return repo.listar_meses(conn)
+def listar_meses(conn: Conn, u: UsuarioAtual):
+    return repo.listar_meses(conn, u["id"])
 
 
 @router.post("/meses", response_model=Mes, status_code=201)
-def criar_mes(corpo: MesIn, conn: Conn):
+def criar_mes(corpo: MesIn, conn: Conn, u: UsuarioAtual):
     try:
-        mes = repo.criar_mes(conn, corpo.ano_mes)
+        mes = repo.criar_mes(conn, u["id"], corpo.ano_mes)
     except repo.MesJaExiste:
         raise HTTPException(409, f"Mês {corpo.ano_mes} já existe")
     events.alterado()
@@ -41,31 +111,31 @@ def criar_mes(corpo: MesIn, conn: Conn):
 
 
 @router.get("/meses/{ano_mes}", response_model=MesDetalhe)
-def obter_mes(ano_mes: AnoMesPath, conn: Conn):
-    mes = _mes_ou_404(conn, ano_mes)
-    return {**mes, "lancamentos": repo.listar_lancamentos(conn, ano_mes),
-            "resumo": repo.resumo(conn, ano_mes)}
+def obter_mes(ano_mes: AnoMesPath, conn: Conn, u: UsuarioAtual):
+    mes = _mes_ou_404(conn, u["id"], ano_mes)
+    return {**mes, "lancamentos": repo.listar_lancamentos(conn, u["id"], ano_mes),
+            "resumo": repo.resumo(conn, u["id"], ano_mes)}
 
 
 @router.get("/meses/{ano_mes}/lancamentos", response_model=list[Lancamento])
-def listar_lancamentos(ano_mes: AnoMesPath, conn: Conn):
-    _mes_ou_404(conn, ano_mes)
-    return repo.listar_lancamentos(conn, ano_mes)
+def listar_lancamentos(ano_mes: AnoMesPath, conn: Conn, u: UsuarioAtual):
+    _mes_ou_404(conn, u["id"], ano_mes)
+    return repo.listar_lancamentos(conn, u["id"], ano_mes)
 
 
 @router.post("/meses/{ano_mes}/lancamentos", response_model=Lancamento, status_code=201)
-def criar_lancamento(ano_mes: AnoMesPath, corpo: LancamentoCriar, conn: Conn):
-    _mes_ou_404(conn, ano_mes)
+def criar_lancamento(ano_mes: AnoMesPath, corpo: LancamentoCriar, conn: Conn, u: UsuarioAtual):
+    _mes_ou_404(conn, u["id"], ano_mes)
     dados = corpo.model_dump(exclude={"chave_cliente"})
-    novo = repo.criar_lancamento(conn, ano_mes, dados, corpo.chave_cliente)
+    novo = repo.criar_lancamento(conn, u["id"], ano_mes, dados, corpo.chave_cliente)
     events.alterado()
     return novo
 
 
 @router.put("/meses/{ano_mes}/lancamentos/{lid}", response_model=Lancamento)
-def atualizar_lancamento(ano_mes: AnoMesPath, lid: int, corpo: LancamentoIn, conn: Conn):
-    _mes_ou_404(conn, ano_mes)
-    atual = repo.atualizar_lancamento(conn, ano_mes, lid, corpo.model_dump())
+def atualizar_lancamento(ano_mes: AnoMesPath, lid: int, corpo: LancamentoIn, conn: Conn, u: UsuarioAtual):
+    _mes_ou_404(conn, u["id"], ano_mes)
+    atual = repo.atualizar_lancamento(conn, u["id"], ano_mes, lid, corpo.model_dump())
     if not atual:
         raise HTTPException(404, "Lançamento não encontrado")
     events.alterado()
@@ -73,46 +143,46 @@ def atualizar_lancamento(ano_mes: AnoMesPath, lid: int, corpo: LancamentoIn, con
 
 
 @router.delete("/meses/{ano_mes}/lancamentos/{lid}", status_code=204)
-def excluir_lancamento(ano_mes: AnoMesPath, lid: int, conn: Conn):
-    _mes_ou_404(conn, ano_mes)
-    if not repo.excluir_lancamento(conn, ano_mes, lid):
+def excluir_lancamento(ano_mes: AnoMesPath, lid: int, conn: Conn, u: UsuarioAtual):
+    _mes_ou_404(conn, u["id"], ano_mes)
+    if not repo.excluir_lancamento(conn, u["id"], ano_mes, lid):
         raise HTTPException(404, "Lançamento não encontrado")
     events.alterado()
     return Response(status_code=204)
 
 
 @router.get("/meses/{ano_mes}/resumo", response_model=Resumo)
-def resumo(ano_mes: AnoMesPath, conn: Conn):
-    _mes_ou_404(conn, ano_mes)
-    return repo.resumo(conn, ano_mes)
+def resumo(ano_mes: AnoMesPath, conn: Conn, u: UsuarioAtual):
+    _mes_ou_404(conn, u["id"], ano_mes)
+    return repo.resumo(conn, u["id"], ano_mes)
 
 
 @router.get("/comparacao", response_model=list[ComparacaoMes])
-def comparacao(conn: Conn):
-    return repo.comparacao(conn)
+def comparacao(conn: Conn, u: UsuarioAtual):
+    return repo.comparacao(conn, u["id"])
 
 
-def _responder(conn: sqlite3.Connection, ano_mes: str, mensagem: str, pct: float) -> dict:
-    _mes_ou_404(conn, ano_mes)
-    ant = repo.mes_anterior(conn, ano_mes)
+def _responder(conn: sqlite3.Connection, uid: int, ano_mes: str, mensagem: str, pct: float) -> dict:
+    _mes_ou_404(conn, uid, ano_mes)
+    ant = repo.mes_anterior(conn, uid, ano_mes)
     return chat.responder(
         mensagem,
-        repo.listar_lancamentos(conn, ano_mes),
-        repo.listar_lancamentos(conn, ant) if ant else None,
+        repo.listar_lancamentos(conn, uid, ano_mes),
+        repo.listar_lancamentos(conn, uid, ant) if ant else None,
         ant,
         pct,
     )
 
 
 @router.post("/meses/{ano_mes}/chat", response_model=ChatOut)
-def conversar(ano_mes: AnoMesPath, corpo: ChatIn, conn: Conn):
-    return _responder(conn, ano_mes, corpo.mensagem, corpo.sobra_pct)
+def conversar(ano_mes: AnoMesPath, corpo: ChatIn, conn: Conn, u: UsuarioAtual):
+    return _responder(conn, u["id"], ano_mes, corpo.mensagem, corpo.sobra_pct)
 
 
 @router.post("/meses/{ano_mes}/analise", response_model=ChatOut)
-def analisar(ano_mes: AnoMesPath, conn: Conn, corpo: AnaliseIn | None = None):
+def analisar(ano_mes: AnoMesPath, conn: Conn, u: UsuarioAtual, corpo: AnaliseIn | None = None):
     pct = corpo.sobra_pct if corpo else 10
-    return _responder(conn, ano_mes, "analisar", pct)
+    return _responder(conn, u["id"], ano_mes, "analisar", pct)
 
 
 @router.get("/backup/status")

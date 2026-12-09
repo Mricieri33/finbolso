@@ -1,7 +1,7 @@
 """Modelos Pydantic. Valores sempre em centavos (inteiro)."""
 from typing import Annotated, Any
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 MAX_CENTAVOS = 10**12
 ANO_MES_RE = r"^\d{4}-(0[1-9]|1[0-2])$"
@@ -67,3 +67,33 @@ class ChatOut(BaseModel):
     resposta: str
     intencao: str
     dados: dict[str, Any] = {}
+
+
+EMAIL_RE = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+
+
+def _email(v: str) -> str:
+    v = v.strip().lower()
+    if len(v) > 254 or not __import__("re").fullmatch(EMAIL_RE, v):
+        raise ValueError("E-mail inválido")
+    return v
+
+
+class LoginIn(BaseModel):
+    email: str
+    senha: Annotated[str, StringConstraints(min_length=1, max_length=256)]
+
+    _normalizar = field_validator("email")(_email)
+
+
+class CadastroIn(BaseModel):
+    convite: Annotated[str, StringConstraints(min_length=8, max_length=64)]
+    email: str
+    senha: Annotated[str, StringConstraints(min_length=1, max_length=256)]
+
+    _normalizar = field_validator("email")(_email)
+
+
+class UsuarioOut(BaseModel):
+    id: int
+    email: str
