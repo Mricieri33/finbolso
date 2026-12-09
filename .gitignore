@@ -24,3 +24,6 @@ frontend/dist/
 .DS_Store
 .vscode/
 .idea/
+
+# Notas locais (pendencias, checkpoints): nunca versionar
+docs/
