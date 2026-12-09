@@ -1,10 +1,11 @@
 """Endpoints REST sob /api."""
+import logging
 import sqlite3
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 
-from . import auth, chat, events, repo
+from . import auth, chat, events, ia, repo
 from .auth import UsuarioAtual, exigir_cabecalho, usuario_atual
 from .config import get_settings
 from .db import get_conn
@@ -16,6 +17,8 @@ from .models import (
 # Rotas de dados: exigem login e o cabeçalho anti-CSRF nas escritas.
 router = APIRouter(prefix="/api", dependencies=[Depends(exigir_cabecalho), Depends(usuario_atual)])
 # Rotas de conta (login, cadastro...): só o cabeçalho anti-CSRF.
+log = logging.getLogger("finbolso")
+
 router_auth = APIRouter(prefix="/api/auth", dependencies=[Depends(exigir_cabecalho)])
 
 Conn = Annotated[sqlite3.Connection, Depends(get_conn)]
@@ -164,13 +167,27 @@ def comparacao(conn: Conn, u: UsuarioAtual):
 def _responder(conn: sqlite3.Connection, uid: int, ano_mes: str, mensagem: str, pct: float) -> dict:
     _mes_ou_404(conn, uid, ano_mes)
     ant = repo.mes_anterior(conn, uid, ano_mes)
-    return chat.responder(
-        mensagem,
-        repo.listar_lancamentos(conn, uid, ano_mes),
-        repo.listar_lancamentos(conn, uid, ant) if ant else None,
-        ant,
-        pct,
-    )
+    lancs = repo.listar_lancamentos(conn, uid, ano_mes)
+    resp = chat.responder(mensagem, lancs, repo.listar_lancamentos(conn, uid, ant) if ant else None, ant, pct)
+    resp["fonte"] = "regras"
+    # IA só para pergunta livre (as regras não entenderam), com o mês já calculado como contexto.
+    if resp["intencao"] == "desconhecida" and lancs and ia.disponivel():
+        try:
+            contexto = {
+                "mes": ano_mes,
+                "categorias_saida_centavos": dict(chat.agrupar_saidas(lancs)),
+                "analise": chat.analisar(lancs, None, None, pct),
+            }
+            if ant:
+                contexto["mes_anterior"] = ant
+                contexto["categorias_saida_mes_anterior_centavos"] = dict(
+                    chat.agrupar_saidas(repo.listar_lancamentos(conn, uid, ant)))
+            texto = ia.perguntar(uid, mensagem, contexto)
+            return {"resposta": texto, "intencao": "ia", "dados": {}, "fonte": "ia", "aviso": None}
+        except ia.IaIndisponivel as e:
+            log.warning("ia indisponivel: %s", e)
+            resp["aviso"] = "IA indisponível agora; respondi pelas regras."
+    return resp
 
 
 @router.post("/meses/{ano_mes}/chat", response_model=ChatOut)

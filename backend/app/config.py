@@ -33,6 +33,11 @@ class Settings:
     dev_origin: str
     frontend_dist: Path
     sessao_dias: int
+    gemini_api_key: str
+    gemini_model: str
+    ia_timeout_s: int
+    ia_limite_dia: int
+    ia_limite_global_dia: int
 
 
 def get_settings() -> Settings:
@@ -51,4 +56,9 @@ def get_settings() -> Settings:
         dev_origin=os.environ.get("DEV_ORIGIN", "http://localhost:5173"),
         frontend_dist=_caminho("FRONTEND_DIST", "frontend/dist"),
         sessao_dias=_int("SESSAO_DIAS", 30),
+        gemini_api_key=os.environ.get("GEMINI_API_KEY", "").strip(),
+        gemini_model=os.environ.get("GEMINI_MODEL", "").strip() or "gemini-3.5-flash-lite",
+        ia_timeout_s=_int("IA_TIMEOUT_S", 20),
+        ia_limite_dia=_int("IA_LIMITE_DIA", 30),
+        ia_limite_global_dia=_int("IA_LIMITE_GLOBAL_DIA", 200),
     )

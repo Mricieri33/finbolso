@@ -100,3 +100,5 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .login-form label { display: grid; gap: 4px; font-weight: 600; }
 .login-form input { min-height: var(--alvo); padding: 0 10px; font: inherit; border: 1px solid var(--borda); border-radius: 8px; background: #fff; width: 100%; }
 .erro { background: var(--vermelho-claro); color: #7f1d1d; padding: 10px 12px; border-radius: 10px; margin: 0; font-weight: 600; }
+
+.bolha .fonte { display: block; margin-top: 6px; font-size: .72rem; opacity: .75; }

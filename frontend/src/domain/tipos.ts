@@ -38,6 +38,8 @@ export interface RespostaChat {
   resposta: string;
   intencao: string;
   dados: Record<string, unknown>;
+  fonte: "regras" | "ia";
+  aviso: string | null;
 }
 
 export interface CategoriaTotal {

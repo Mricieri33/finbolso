@@ -1,10 +1,11 @@
 import { api, ErroApi, ErroRede } from "../api/cliente";
+import type { RespostaChat } from "../domain/tipos";
 import { aviso, h, limpar } from "./dom";
 import { estado } from "./estado";
 
 const ATALHOS = ["onde cortar", "maior gasto", "sobra", "comparar"];
 
-/** Painel do chatbot (regras no backend, sem IA externa). */
+/** Painel do chatbot: regras locais; perguntas livres vão à IA externa se o servidor tiver chave. */
 export function criarChat() {
   const lista = h("div", { class: "chat-lista", role: "log", "aria-live": "polite" });
   const pct = h("input", { type: "text", inputmode: "decimal", class: "num pct", value: "10", "aria-label": "Sobra alvo em porcentagem" });
@@ -26,18 +27,19 @@ export function criarChat() {
     return Number.isFinite(n) && n >= 0 && n <= 100 ? n : 10;
   }
 
-  function bolha(texto: string, quem: "eu" | "bot") {
-    lista.append(h("div", { class: `bolha ${quem}` }, texto));
+  function bolha(texto: string, quem: "eu" | "bot", rodape?: string) {
+    lista.append(h("div", { class: `bolha ${quem}` }, texto, rodape ? h("small", { class: "fonte" }, rodape) : null));
     lista.scrollTop = lista.scrollHeight;
   }
 
-  async function executar(rotuloUsuario: string, chamada: (mes: string) => Promise<{ resposta: string }>) {
+  async function executar(rotuloUsuario: string, chamada: (mes: string) => Promise<RespostaChat>) {
     if (!estado.mesAtual) return;
     if (estado.offline) return aviso("Offline — o chat precisa do servidor", true);
     abrir();
     bolha(rotuloUsuario, "eu");
     try {
-      bolha((await chamada(estado.mesAtual)).resposta, "bot");
+      const r = await chamada(estado.mesAtual);
+      bolha(r.resposta, "bot", r.fonte === "ia" ? "Resposta de IA externa (Google Gemini). Confira os valores." : (r.aviso ?? undefined));
     } catch (e) {
       bolha(e instanceof ErroRede ? "Sem conexão com o servidor." : e instanceof ErroApi ? e.message : "Erro inesperado.", "bot");
     }

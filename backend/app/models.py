@@ -67,6 +67,8 @@ class ChatOut(BaseModel):
     resposta: str
     intencao: str
     dados: dict[str, Any] = {}
+    fonte: str = "regras"  # "regras" (calculado aqui) ou "ia" (Gemini, serviço externo)
+    aviso: str | None = None
 
 
 EMAIL_RE = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
