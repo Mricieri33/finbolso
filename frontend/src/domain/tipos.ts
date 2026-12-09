@@ -40,14 +40,6 @@ export interface RespostaChat {
   dados: Record<string, unknown>;
 }
 
-export interface StatusBackup {
-  configurado: boolean;
-  acessivel: boolean;
-  ultimo_backup: string | null;
-  quantidade: number;
-  nuvem: string;
-}
-
 export interface CategoriaTotal {
   categoria: string;
   centavos: number;

@@ -4,7 +4,6 @@ import type { Usuario } from "../domain/tipos";
 import { CHAVE_EXPIROU, chaveUltimoMes, limparDadosLocais } from "../sessao";
 import { aplicarOperacoes } from "../domain/fila";
 import { lerFila, pendentes, sincronizar } from "../sync/fila";
-import { criarBackup } from "./backup";
 import { criarChat } from "./chat";
 import { criarComparacao } from "./comparacao";
 import { aviso, h, limpar } from "./dom";
@@ -32,7 +31,6 @@ export function iniciarApp(raiz: HTMLElement, usuario: Usuario) {
   const chat = criarChat();
   const tabela = criarTabela(() => { renderResumo(caixaResumo); atualizarFaixa(); }, () => void sincronizarAgora());
   const comparacao = criarComparacao();
-  const backup = criarBackup();
   const botaoAnalisar = h("button", { type: "button", class: "btn", onclick: () => void chat.analisar() }, "Analisar mês");
   const botaoChat = h("button", { type: "button", class: "btn secundario", onclick: () => chat.alternar() }, "💬 Chat");
   const msgGeral = h("p", { class: "vazio", hidden: true });
@@ -50,7 +48,6 @@ export function iniciarApp(raiz: HTMLElement, usuario: Usuario) {
     msgGeral,
     painelLanc,
     painelComp,
-    backup.el,
   );
 
   // ---- sessão ----
@@ -135,7 +132,6 @@ export function iniciarApp(raiz: HTMLElement, usuario: Usuario) {
     chat.aplicarOffline();
     botaoAnalisar.disabled = estado.offline || !estado.mesAtual;
     tabela.aplicarOffline();
-    void backup.atualizar();
   }
 
   /** Envia a fila ao servidor (se houver pendência) e avisa o resultado. */
@@ -148,7 +144,6 @@ export function iniciarApp(raiz: HTMLElement, usuario: Usuario) {
     tabela.marcarPendentes();
     if (r.sincronizadas > 0 && r.restantes === 0) aviso(`${r.sincronizadas} alteraç${r.sincronizadas === 1 ? "ão sincronizada" : "ões sincronizadas"}`);
     if (r.descartadas > 0) aviso(`${r.descartadas} alteraç${r.descartadas === 1 ? "ão descartada" : "ões descartadas"}: o servidor recusou (conflito)`, true);
-    if (feitas > 0) void backup.atualizar();
   }
 
   async function abrirMes(anoMes: string) {
@@ -194,7 +189,6 @@ export function iniciarApp(raiz: HTMLElement, usuario: Usuario) {
     estado.meses = await api.listarMeses();
     msgGeral.hidden = true;
     await abrirMes(mes.ano_mes);
-    void backup.atualizar();
   }
 
   function mudarAba(aba: Aba) {
@@ -227,10 +221,9 @@ export function iniciarApp(raiz: HTMLElement, usuario: Usuario) {
   window.addEventListener("online", () => void sincronizarAgora().then(carregar));
   window.setInterval(() => !document.hidden && void sincronizarAgora(), 20_000);
   document.addEventListener("visibilitychange", () => !document.hidden && void sincronizarAgora());
-  window.setInterval(() => !document.hidden && void backup.atualizar(), 60_000);
 
   mudarAba("lancamentos");
-  void sincronizarAgora().then(carregar).then(() => backup.atualizar());
+  void sincronizarAgora().then(carregar);
 
   return { slotPwa, botaoInstalar };
 }

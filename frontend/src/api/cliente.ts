@@ -1,6 +1,6 @@
 /** Cliente HTTP tipado. Sempre caminhos relativos (/api/...). */
 import type {
-  ComparacaoMes, Lancamento, LancamentoEntrada, Mes, MesDetalhe, RespostaChat, StatusBackup, Usuario,
+  ComparacaoMes, Lancamento, LancamentoEntrada, Mes, MesDetalhe, RespostaChat, Usuario,
 } from "../domain/tipos";
 
 /** Sem conexão com o servidor. */
@@ -99,6 +99,4 @@ export const api = {
     requisitar<RespostaChat>("POST", `${base(anoMes)}/chat`, { mensagem, sobra_pct: sobraPct }),
   analisar: (anoMes: string, sobraPct: number) =>
     requisitar<RespostaChat>("POST", `${base(anoMes)}/analise`, { sobra_pct: sobraPct }),
-  statusBackup: () => requisitar<StatusBackup>("GET", "/api/backup/status"),
-  fazerBackup: () => requisitar<StatusBackup & { arquivo: string }>("POST", "/api/backup"),
 };

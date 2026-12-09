@@ -41,7 +41,7 @@ def test_sobe_e_cria_backup_integro(amb):
         assert con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         assert con.execute("SELECT COUNT(*) FROM lancamentos").fetchone()[0] == 5
         con.close()
-        st = c.get("/api/backup/status").json()
+        st = gerente.status()
         assert st["configurado"] and st["acessivel"] and st["quantidade"] >= 1
         assert str(amb) not in str(st)  # sem caminho completo
 
@@ -92,8 +92,8 @@ def test_backup_dir_vazio_sobe_e_avisa(tmp_path, monkeypatch, caplog):
     with TestClient(app) as c:
         entrar(c)
         assert c.get("/api/meses").status_code == 200
-        assert c.get("/api/backup/status").json()["configurado"] is False
-        assert c.post("/api/backup").status_code == 503
+        assert gerente.status()["configurado"] is False
+        assert gerente.fazer_backup() is None
     assert "backup desativado" in caplog.text
 
 
@@ -107,7 +107,7 @@ def test_backup_dir_invalido_sobe_e_avisa(tmp_path, monkeypatch, caplog):
     with TestClient(app) as c:
         entrar(c)
         assert c.get("/api/meses").status_code == 200
-        assert c.get("/api/backup/status").json()["acessivel"] is False
+        assert gerente.status()["acessivel"] is False
     assert "backup local falhou" in caplog.text
     assert str(arquivo) not in caplog.text
 

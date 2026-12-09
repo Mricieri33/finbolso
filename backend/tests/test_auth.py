@@ -75,7 +75,7 @@ def test_limite_de_tentativas_de_login(app_):
 def test_dados_exigem_sessao(app_):
     assert app_.get("/api/meses").status_code == 401
     assert app_.get("/api/comparacao").status_code == 401
-    assert app_.get("/api/backup/status").status_code == 401
+    assert app_.get("/api/backup/status").status_code == 404  # sem endpoint de backup: só automático e por script
     assert app_.get("/api/auth/eu").status_code == 401
 
 
