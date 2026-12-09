@@ -1,8 +1,9 @@
 /** Fila offline persistida em localStorage e sincronização com o servidor. */
-import { api, ehIndisponivel, ErroApi, marcarOffline } from "../api/cliente";
+import { api, ehIndisponivel, ehSemSessao, ErroApi, marcarOffline } from "../api/cliente";
 import { compactar, ehIdLocal, trocarId, type Operacao } from "../domain/fila";
 
-const CHAVE = "finbolso.fila.v1";
+const PREFIXO = "finbolso.fila.v2.";
+let usuarioId: number | null = null;
 let emVoo: string | null = null;
 let voando: Promise<ResultadoSync> | null = null;
 let sequencia = 0;
@@ -12,11 +13,27 @@ export interface ResultadoSync {
   descartadas: number;
   restantes: number;
   indisponivel: boolean;
+  semSessao: boolean;
+}
+
+/** A fila é de UMA conta: cada usuário tem a sua, e um usuário nunca envia a fila de outro. */
+export function definirUsuarioDaFila(id: number | null): void {
+  usuarioId = id;
+  localStorage.removeItem("finbolso.fila.v1"); // formato antigo, sem dono
+}
+
+const chaveFila = (): string | null => (usuarioId === null ? null : PREFIXO + usuarioId);
+
+/** Apaga a fila de uma conta (ex.: ao trocar de usuário no mesmo aparelho). */
+export function apagarFilaDe(id: number): void {
+  localStorage.removeItem(PREFIXO + id);
 }
 
 export function lerFila(): Operacao[] {
+  const chave = chaveFila();
+  if (!chave) return [];
   try {
-    const bruto: unknown = JSON.parse(localStorage.getItem(CHAVE) ?? "[]");
+    const bruto: unknown = JSON.parse(localStorage.getItem(chave) ?? "[]");
     return Array.isArray(bruto) ? (bruto as Operacao[]) : [];
   } catch {
     return [];
@@ -24,7 +41,8 @@ export function lerFila(): Operacao[] {
 }
 
 function gravar(fila: Operacao[]): void {
-  localStorage.setItem(CHAVE, JSON.stringify(fila));
+  const chave = chaveFila();
+  if (chave) localStorage.setItem(chave, JSON.stringify(fila));
 }
 
 export const pendentes = (): number => lerFila().length;
@@ -66,7 +84,7 @@ async function enviar(op: Operacao, aoMapearId: (de: number, para: number) => vo
 }
 
 async function processar(aoMapearId: (de: number, para: number) => void): Promise<ResultadoSync> {
-  const r: ResultadoSync = { sincronizadas: 0, descartadas: 0, restantes: 0, indisponivel: false };
+  const r: ResultadoSync = { sincronizadas: 0, descartadas: 0, restantes: 0, indisponivel: false, semSessao: false };
   for (;;) {
     const op = lerFila()[0];
     if (!op) break;
@@ -76,6 +94,10 @@ async function processar(aoMapearId: (de: number, para: number) => void): Promis
       remover(op.opId);
       r.sincronizadas++;
     } catch (e) {
+      if (ehSemSessao(e)) {
+        r.semSessao = true; // sessão expirou: mantém a fila e espera o login
+        break;
+      }
       if (ehIndisponivel(e)) {
         r.indisponivel = true;
         marcarOffline(true);

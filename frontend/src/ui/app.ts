@@ -1,5 +1,7 @@
 import { mesMaisRecente, rotuloMes } from "../domain/calculos";
-import { api, aoMudarOffline, ErroRede, marcarOffline } from "../api/cliente";
+import { api, aoMudarOffline, aoSessaoExpirar, ErroRede, marcarOffline } from "../api/cliente";
+import type { Usuario } from "../domain/tipos";
+import { CHAVE_EXPIROU, chaveUltimoMes, limparDadosLocais } from "../sessao";
 import { aplicarOperacoes } from "../domain/fila";
 import { lerFila, pendentes, sincronizar } from "../sync/fila";
 import { criarBackup } from "./backup";
@@ -11,13 +13,14 @@ import { abrirNovoMes } from "./novoMes";
 import { renderResumo } from "./resumo";
 import { criarTabela } from "./tabela";
 
-const CHAVE_ULTIMO = "finbolso.ultimoMes";
 
 /** Monta a aplicação dentro de `raiz`. Devolve ganchos usados pelo módulo PWA. */
-export function iniciarApp(raiz: HTMLElement) {
+export function iniciarApp(raiz: HTMLElement, usuario: Usuario) {
+  const CHAVE_ULTIMO = chaveUltimoMes(usuario.id);
   const faixaOffline = h("div", { class: "faixa offline", role: "status", hidden: true });
   const slotPwa = h("div", { class: "slot-pwa" }); // avisos/botão do PWA entram aqui
   const botaoInstalar = h("button", { type: "button", class: "btn secundario pequeno", hidden: true, id: "btn-instalar" }, "Instalar app");
+  const botaoSair = h("button", { type: "button", class: "btn secundario pequeno", onclick: () => void sair() }, "Sair");
   const seletor = h("select", { "aria-label": "Mês" });
   const anterior = h("button", { type: "button", class: "btn icone", "aria-label": "Mês anterior" }, "◀");
   const proximo = h("button", { type: "button", class: "btn icone", "aria-label": "Mês seguinte" }, "▶");
@@ -40,7 +43,7 @@ export function iniciarApp(raiz: HTMLElement) {
   raiz.append(
     faixaOffline,
     slotPwa,
-    h("header", { class: "topo" }, h("h1", {}, "finbolso"), botaoInstalar),
+    h("header", { class: "topo" }, h("h1", {}, "finbolso"), h("div", { class: "topo-acoes" }, h("span", { class: "usuario", title: usuario.email }, usuario.email), botaoInstalar, botaoSair)),
     h("nav", { class: "meses", "aria-label": "Seletor de mês" }, anterior, seletor, proximo, botaoNovo),
     avisoCopia,
     h("div", { class: "abas", role: "tablist" }, abaLanc, abaComp),
@@ -49,6 +52,34 @@ export function iniciarApp(raiz: HTMLElement) {
     painelComp,
     backup.el,
   );
+
+  // ---- sessão ----
+  let confirmouSair = false;
+  async function sair() {
+    if (estado.offline) return aviso("Sair precisa do servidor. Volte quando estiver online.", true);
+    await sincronizarAgora(); // tenta enviar o que está na fila antes de sair
+    const n = pendentes();
+    if (n > 0 && !confirmouSair) {
+      confirmouSair = true;
+      window.setTimeout(() => (confirmouSair = false), 6000);
+      return aviso(`${n} alteração(ões) não enviada(s) serão perdidas. Toque em Sair de novo para confirmar.`, true);
+    }
+    try {
+      await api.logout();
+    } catch {
+      return aviso("Não foi possível sair agora.", true);
+    }
+    await limparDadosLocais(usuario.id); // nada desta conta fica no aparelho
+    location.reload();
+  }
+
+  let expirando = false;
+  aoSessaoExpirar(() => {
+    if (expirando) return;
+    expirando = true;
+    sessionStorage.setItem(CHAVE_EXPIROU, "1");
+    window.setTimeout(() => location.reload(), 400); // dá tempo de a edição entrar na fila antes
+  });
 
   // ---- ações ----
   function lembrarMes(m: string) {

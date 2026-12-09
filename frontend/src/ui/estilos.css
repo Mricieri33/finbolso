@@ -93,3 +93,12 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .toast.erro { background: var(--vermelho); }
 .toast.visivel { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+
+.topo-acoes { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.usuario { color: var(--suave); font-size: .8rem; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.login { max-width: 420px; margin: 24px auto; background: var(--card); border-radius: 14px; padding: 16px; }
+.login h1 { font-size: 1.6rem; text-align: center; margin-bottom: 8px; }
+.login-form { display: grid; gap: 12px; margin-top: 12px; }
+.login-form label { display: grid; gap: 4px; font-weight: 600; }
+.login-form input { min-height: var(--alvo); padding: 0 10px; font: inherit; border: 1px solid var(--borda); border-radius: 8px; background: #fff; width: 100%; }
+.erro { background: var(--vermelho-claro); color: #7f1d1d; padding: 10px 12px; border-radius: 10px; margin: 0; font-weight: 600; }

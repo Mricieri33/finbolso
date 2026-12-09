@@ -1,6 +1,6 @@
 /** Cliente HTTP tipado. Sempre caminhos relativos (/api/...). */
 import type {
-  ComparacaoMes, Lancamento, LancamentoEntrada, Mes, MesDetalhe, RespostaChat, StatusBackup,
+  ComparacaoMes, Lancamento, LancamentoEntrada, Mes, MesDetalhe, RespostaChat, StatusBackup, Usuario,
 } from "../domain/tipos";
 
 /** Sem conexão com o servidor. */
@@ -24,6 +24,19 @@ export function aoMudarOffline(fn: OuvinteOffline): void {
   ouvinte = fn;
 }
 
+type OuvinteSessao = () => void;
+let aoExpirar: OuvinteSessao = () => {};
+
+/** Avisa quando o servidor responde 401 fora das rotas de login (sessão ausente ou expirada). */
+export function aoSessaoExpirar(fn: OuvinteSessao): void {
+  aoExpirar = fn;
+}
+
+/** 401 = sem sessão. Não é "servidor fora": a fila offline deve ser mantida. */
+export function ehSemSessao(e: unknown): boolean {
+  return e instanceof ErroApi && e.status === 401;
+}
+
 /** Força o estado offline (ex.: uma escrita falhou por falta de servidor). */
 export function marcarOffline(offline: boolean): void {
   ouvinte(offline);
@@ -39,7 +52,9 @@ async function requisitar<T>(metodo: string, url: string, corpo?: unknown): Prom
   try {
     resp = await fetch(url, {
       method: metodo,
-      headers: corpo === undefined ? undefined : { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      // X-Finbolso: proteção anti-CSRF exigida pelo backend nas escritas (força preflight de CORS)
+      headers: corpo === undefined ? { "X-Finbolso": "1" } : { "Content-Type": "application/json", "X-Finbolso": "1" },
       body: corpo === undefined ? undefined : JSON.stringify(corpo),
     });
   } catch {
@@ -47,6 +62,7 @@ async function requisitar<T>(metodo: string, url: string, corpo?: unknown): Prom
     throw new ErroRede();
   }
   if (metodo === "GET") ouvinte(resp.headers.get("X-Finbolso-Cache") === "1");
+  if (resp.status === 401 && !url.startsWith("/api/auth/")) aoExpirar();
   if (!resp.ok) {
     let msg = `Erro ${resp.status}`;
     try {
@@ -63,6 +79,11 @@ async function requisitar<T>(metodo: string, url: string, corpo?: unknown): Prom
 const base = (anoMes: string) => `/api/meses/${encodeURIComponent(anoMes)}`;
 
 export const api = {
+  eu: () => requisitar<Usuario>("GET", "/api/auth/eu"),
+  login: (email: string, senha: string) => requisitar<Usuario>("POST", "/api/auth/login", { email, senha }),
+  cadastro: (convite: string, email: string, senha: string) =>
+    requisitar<Usuario>("POST", "/api/auth/cadastro", { convite, email, senha }),
+  logout: () => requisitar<void>("POST", "/api/auth/logout"),
   listarMeses: () => requisitar<Mes[]>("GET", "/api/meses"),
   criarMes: (anoMes: string) => requisitar<Mes>("POST", "/api/meses", { ano_mes: anoMes }),
   obterMes: (anoMes: string) => requisitar<MesDetalhe>("GET", base(anoMes)),

@@ -1,11 +1,21 @@
 import "./ui/estilos.css";
 import { iniciarApp } from "./ui/app";
+import { mostrarLogin } from "./ui/login";
 import { iniciarInstalacao } from "./pwa/instalar";
 import { registrarServiceWorker } from "./pwa/registrar";
+import { prepararUsuario, verificarSessao } from "./sessao";
 
-const raiz = document.getElementById("app");
-if (raiz) {
-  const { slotPwa, botaoInstalar } = iniciarApp(raiz);
+async function iniciar(raiz: HTMLElement) {
+  const { usuario, semConexao } = await verificarSessao();
+  if (!usuario) {
+    registrarServiceWorker(mostrarLogin(raiz, semConexao));
+    return;
+  }
+  await prepararUsuario(usuario);
+  const { slotPwa, botaoInstalar } = iniciarApp(raiz, usuario);
   iniciarInstalacao(botaoInstalar);
   registrarServiceWorker(slotPwa);
 }
+
+const raiz = document.getElementById("app");
+if (raiz) void iniciar(raiz);

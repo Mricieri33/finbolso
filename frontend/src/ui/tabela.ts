@@ -2,7 +2,7 @@ import { calcularResumo } from "../domain/calculos";
 import { formatarNumero, parseReais } from "../domain/dinheiro";
 import { ehIdLocal, idsPendentes } from "../domain/fila";
 import type { Lancamento, LancamentoEntrada } from "../domain/tipos";
-import { api, ehIndisponivel, ErroApi, marcarOffline } from "../api/cliente";
+import { api, ehIndisponivel, ehSemSessao, ErroApi, marcarOffline } from "../api/cliente";
 import { enfileirar, lerFila, novoId, novoIdLocal, pendentes } from "../sync/fila";
 import { aviso, h, limpar } from "./dom";
 import { estado } from "./estado";
@@ -56,8 +56,8 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
       try {
         return id === null ? await api.criarLancamento(mes, dados, chave) : await api.atualizarLancamento(mes, id, dados);
       } catch (e) {
-        if (!ehIndisponivel(e)) throw e;
-        marcarOffline(true); // servidor caiu: segue pela fila
+        if (!ehIndisponivel(e) && !ehSemSessao(e)) throw e;
+        if (ehIndisponivel(e)) marcarOffline(true); // servidor caiu: segue pela fila (sessão expirada também)
       }
     }
     if (id === null) {
@@ -120,8 +120,8 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
       try {
         await api.excluirLancamento(mes, id);
       } catch (e) {
-        if (!ehIndisponivel(e)) throw e;
-        marcarOffline(true);
+        if (!ehIndisponivel(e) && !ehSemSessao(e)) throw e;
+        if (ehIndisponivel(e)) marcarOffline(true);
         direto = false;
       }
     }

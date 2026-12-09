@@ -54,3 +54,8 @@ export interface CategoriaTotal {
 }
 
 export type SituacaoSaldo = "sobra" | "falta" | "zero";
+
+export interface Usuario {
+  id: number;
+  email: string;
+}
