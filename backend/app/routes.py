@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, Response
 
 from . import chat, events, repo
+from .backup import gerente
 from .db import get_conn
 from .models import (
     ANO_MES_RE, AnaliseIn, ChatIn, ChatOut, ComparacaoMes, Lancamento, LancamentoIn,
@@ -111,3 +112,17 @@ def conversar(ano_mes: AnoMesPath, corpo: ChatIn, conn: Conn):
 def analisar(ano_mes: AnoMesPath, conn: Conn, corpo: AnaliseIn | None = None):
     pct = corpo.sobra_pct if corpo else 10
     return _responder(conn, ano_mes, "analisar", pct)
+
+
+@router.get("/backup/status")
+def backup_status():
+    """Último backup, quantidade e estado da pasta (sem expor caminhos)."""
+    return gerente.status()
+
+
+@router.post("/backup")
+def backup_agora():
+    nome = gerente.fazer_backup()
+    if nome is None:
+        raise HTTPException(503, "Backup indisponível: pasta não configurada ou inacessível")
+    return {"arquivo": nome, **gerente.status()}
