@@ -10,6 +10,7 @@ import { aviso, h, limpar } from "./dom";
 import { estado } from "./estado";
 import { abrirExcluidos } from "./excluidos";
 import { abrirValor } from "./valor";
+import { abrirLimparValores, type Caixa } from "./limparValores";
 
 type Linha = HTMLTableRowElement & { cadeia?: Promise<void> };
 
@@ -29,8 +30,9 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
   const botaoAdd = h("button", { type: "button", class: "btn secundario", onclick: () => adicionarLinha(true) }, "+ Adicionar linha");
   const botaoDesfazer = h("button", { type: "button", class: "btn secundario", disabled: true, onclick: () => void desfazer() }, "↶ Desfazer");
   const botaoExcluidos = h("button", { type: "button", class: "btn secundario", onclick: () => verExcluidos() }, "🗑 Excluídos");
+  const botaoLimpar = h("button", { type: "button", class: "btn secundario", onclick: () => abrirLimparValores((c) => void limparValores(c)) }, "🧹 Limpar valores");
   const vazio = h("p", { class: "vazio" });
-  const el = h("div", { class: "tabela-wrap" }, tabela, vazio, h("div", { class: "botoes" }, botaoAdd, botaoDesfazer, botaoExcluidos));
+  const el = h("div", { class: "tabela-wrap" }, tabela, vazio, h("div", { class: "botoes" }, botaoAdd, botaoDesfazer, botaoExcluidos, botaoLimpar));
 
   // um histórico por mês: trocar de mês não apaga; recarregar a página apaga
   const historicos = new Map<string, Passo[]>();
@@ -99,7 +101,6 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
   });
   const camposParcela = (p: Parcelamento) => ({ parcela: p.numero, parcelas_total: p.quantidade, valor_total_centavos: p.total });
 
-  type Caixa = "saida" | "entrada";
   /** Histórico da calculadora de cada caixa, também guardado no <tr>. */
   const lerItens = (tr: HTMLElement, caixa: Caixa): number[] => JSON.parse(tr.dataset[`${caixa}Itens`] ?? "[]") as number[];
   const guardarItens = (tr: HTMLElement, caixa: Caixa, itens: number[]) => (tr.dataset[`${caixa}Itens`] = JSON.stringify(itens));
@@ -276,6 +277,33 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
     });
   }
 
+  /** Zera os valores do mês aberto; vira um único passo no Desfazer. */
+  async function limparValores(caixas: Caixa[]) {
+    await Promise.all(linhas().map((tr) => (tr as Linha).cadeia));
+    const d = estado.detalhe;
+    if (!d) return;
+    const feitas: { id: number; antes: LancamentoEntrada }[] = [];
+    try {
+      for (const l of [...d.lancamentos]) {
+        const antes = dadosDe(l);
+        const depois = { ...antes };
+        if (caixas.includes("saida")) Object.assign(depois, { saida_centavos: 0, saida_itens: [] });
+        if (caixas.includes("entrada")) Object.assign(depois, { entrada_centavos: 0, entrada_itens: [] });
+        if (JSON.stringify(antes) === JSON.stringify(depois)) continue;
+        const salvo = await gravar(d.ano_mes, l.id, depois, novoId());
+        d.lancamentos = d.lancamentos.map((x) => (x.id === l.id ? salvo : x));
+        feitas.push({ id: salvo.id, antes });
+      }
+      aviso(feitas.length ? "Valores limpos. Toque em Desfazer para voltar." : "Não havia valores para limpar.");
+    } catch (e) {
+      aviso(e instanceof ErroApi ? e.message : "Não foi possível limpar tudo", true);
+    }
+    if (!feitas.length) return;
+    registrar({ tipo: "limpou", linhas: feitas });
+    renderizar();
+    aposAlterar();
+  }
+
   /** Volta a última ação feita neste mês. */
   async function desfazer() {
     if (desfazendo || !estado.detalhe) return;
@@ -293,6 +321,13 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
       } else if (p.tipo === "editou") {
         const salvo = await gravar(mes, p.id, p.antes, novoId());
         d.lancamentos = d.lancamentos.map((l) => (l.id === p.id ? salvo : l));
+        passos.pop();
+      } else if (p.tipo === "limpou") {
+        for (const { id, antes } of p.linhas) {
+          if (!d.lancamentos.some((l) => l.id === id)) continue; // linha apagada depois
+          const salvo = await gravar(mes, id, antes, novoId());
+          d.lancamentos = d.lancamentos.map((l) => (l.id === id ? salvo : l));
+        }
         passos.pop();
       } else if (p.tipo === "excluiu") {
         const salvo = await gravar(mes, null, p.antes, novoId());
@@ -410,6 +445,7 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
   /** Só ajusta botão e texto (sem recriar as linhas, para não perder o foco de quem digita). */
   function aplicarOffline() {
     botaoAdd.disabled = !estado.detalhe;
+    botaoLimpar.disabled = !estado.detalhe;
     botaoExcluidos.disabled = !estado.detalhe || estado.offline;
     vazio.textContent = estado.offline
       ? "Sem lançamentos neste mês. Toque em “+ Adicionar linha” (fica na fila até o servidor voltar)."

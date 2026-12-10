@@ -77,11 +77,19 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .tabela tr.arrastando { opacity: .6; outline: 2px dashed var(--verde); }
 .tabela tr.arrastando .alca { cursor: grabbing; }
 @media (max-width: 480px) {
-  .tabela th { font-size: .7rem; padding: 4px 1px; }
-  .tabela input { padding: 0 4px; font-size: .9rem; }
-  .tabela th.parcela, .tabela td.parcela { width: 52px; }
-  .tabela th.acao, .tabela td.acao { width: 46px; }
-  .tabela td.acao .btn { min-width: 44px; }
+  #app { padding-left: 8px; padding-right: 8px; }
+  .painel { padding: 10px 4px; }
+  .tabela th { font-size: .65rem; padding: 4px 1px; }
+  .tabela td { padding: 3px 1px; }
+  .tabela input { min-width: 0; padding: 0 3px; font-size: .82rem; }
+  .tabela th.arrastar, .tabela td.arrastar, .alca { width: 20px; padding: 0; }
+  .tabela th.parcela, .tabela td.parcela { width: 40px; }
+  .tabela .caixa-parcela { font-size: .75rem; }
+  .tabela th.acao, .tabela td.acao { width: 34px; }
+  .tabela td.acao .btn { min-width: 32px; width: 32px; }
+  .tabela td.acao .btn.armado { font-size: .55rem; }
+  .tabela-wrap > .botoes { gap: 4px; padding: 0 4px; }
+  .tabela-wrap > .botoes .btn { padding: 0 6px; font-size: .8rem; white-space: nowrap; }
 }
 .tabela .btn.armado { font-size: .7rem; padding: 0 4px; }
 .tabela-wrap > .botoes { margin-top: 8px; flex-wrap: wrap; }
