@@ -51,7 +51,7 @@ def test_com_chave_pergunta_livre_vai_para_ia(c, monkeypatch):
 def test_perguntas_conhecidas_ficam_nas_regras(c, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "chave-falsa-de-teste")
     monkeypatch.setattr(ia, "_chamar", lambda *a: pytest.fail("não devia chamar a IA"))
-    for msg in ("onde cortar", "maior gasto", "sobra"):
+    for msg in ("analisar mês", "onde cortar", "Maior gasto", "sobra", "comparar"):
         assert _chat(c, msg)["fonte"] == "regras"
     assert c.post("/api/meses/2026-11/analise").json()["fonte"] == "regras"
 
@@ -166,3 +166,18 @@ def test_ferramentas_nao_enxergam_outra_conta(c):
         assert "erro" in outro.executar("apagar_tudo", {})
     finally:
         conn.close()
+
+
+@pytest.mark.parametrize("msg", ["em qual mês sobrou mais?", "como reduzir o gasto com lazer?", "compare outubro com novembro"])
+def test_pergunta_digitada_com_palavra_chave_vai_para_o_agente(c, monkeypatch, msg):
+    monkeypatch.setenv("GEMINI_API_KEY", "chave-falsa-de-teste")
+    monkeypatch.setattr(ia, "_chamar", lambda *a: "resposta do agente")
+    assert _chat(c, msg)["fonte"] == "ia"
+
+
+def test_503_passageiro_tenta_de_novo(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "chave-falsa-de-teste")
+    monkeypatch.setattr(ia, "ESPERA_503_S", 0)
+    fila = [httpx.Response(503), httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "oi"}]}}]})]
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: fila.pop(0))
+    assert ia._chamar("p?", {}) == "oi"

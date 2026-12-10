@@ -31,11 +31,15 @@ export function iniciarApp(raiz: HTMLElement, usuario: Usuario) {
   const chat = criarChat();
   const tabela = criarTabela(() => { renderResumo(caixaResumo); atualizarFaixa(); }, () => void sincronizarAgora());
   const comparacao = criarComparacao();
-  const botaoAnalisar = h("button", { type: "button", class: "btn", onclick: () => void chat.analisar() }, "Analisar mês");
-  const botaoChat = h("button", { type: "button", class: "btn secundario", onclick: () => chat.alternar() }, "💬 Chat");
+  const botaoChat = h(
+    "button",
+    { type: "button", class: "btn agente", onclick: () => chat.alternar() },
+    h("span", {}, "💬 Agente Ricieri"),
+    h("small", {}, "Análise inteligente das suas finanças"),
+  );
   const msgGeral = h("p", { class: "vazio", hidden: true });
 
-  const painelLanc = h("div", { class: "painel" }, tabela.el, caixaResumo, h("div", { class: "botoes" }, botaoAnalisar, botaoChat), chat.el);
+  const painelLanc = h("div", { class: "painel" }, tabela.el, caixaResumo, h("div", { class: "botoes" }, botaoChat), chat.el);
   const painelComp = h("div", { class: "painel", hidden: true }, comparacao.el);
 
   raiz.append(
@@ -130,7 +134,6 @@ export function iniciarApp(raiz: HTMLElement, usuario: Usuario) {
     atualizarFaixa();
     botaoNovo.disabled = estado.offline; // criar mês copia o anterior no servidor
     chat.aplicarOffline();
-    botaoAnalisar.disabled = estado.offline || !estado.mesAtual;
     tabela.aplicarOffline();
   }
 
@@ -160,7 +163,6 @@ export function iniciarApp(raiz: HTMLElement, usuario: Usuario) {
     renderAvisoCopia();
     tabela.renderizar();
     renderResumo(caixaResumo);
-    botaoAnalisar.disabled = estado.offline;
   }
 
   async function carregar() {

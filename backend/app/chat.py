@@ -17,6 +17,14 @@ PERGUNTAS = [
 ]
 
 
+# Textos exatos dos botões de atalho do app: estes são respondidos pelas regras, sem IA.
+ATALHOS = {"analisar", "analisar mes", "onde cortar", "maior gasto", "sobra", "comparar"}
+
+
+def eh_atalho(mensagem: str) -> bool:
+    return _norm(mensagem).strip() in ATALHOS
+
+
 def brl(centavos: int) -> str:
     sinal = "-" if centavos < 0 else ""
     reais, cent = divmod(abs(centavos), 100)

@@ -64,8 +64,14 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .resumo .total { font-size: 1.2rem; border-top: 1px solid rgba(0,0,0,.15); margin-top: 6px; padding-top: 6px; }
 .botoes { display: flex; gap: 8px; margin-top: 12px; }
 .botoes .btn { flex: 1; }
+.btn.agente { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 10px; padding-bottom: 10px; }
+.btn.agente small { font-weight: 400; font-size: .8rem; opacity: .85; }
 
 .chat { margin-top: 12px; border-top: 1px solid var(--borda); padding-top: 12px; }
+.dicas { margin-bottom: 8px; font-size: .9rem; }
+.dicas summary { cursor: pointer; color: var(--verde); font-weight: 600; }
+.dicas ul { margin: 6px 0 0; padding-left: 18px; }
+.dicas li { margin-bottom: 4px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { min-height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid var(--verde); background: #fff; color: var(--verde); font: inherit; cursor: pointer; }
 .alvo { display: flex; align-items: center; gap: 6px; margin: 8px 0; font-size: .9rem; }

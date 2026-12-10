@@ -177,8 +177,8 @@ def _responder(conn: sqlite3.Connection, uid: int, ano_mes: str, mensagem: str, 
     lancs = repo.listar_lancamentos(conn, uid, ano_mes)
     resp = chat.responder(mensagem, lancs, repo.listar_lancamentos(conn, uid, ant) if ant else None, ant, pct)
     resp["fonte"] = "regras"
-    # IA só para pergunta livre (as regras não entenderam), com o mês já calculado como contexto.
-    if resp["intencao"] == "desconhecida" and lancs and ia.disponivel():
+    # Atalhos ficam nas regras; o que a pessoa digita vai para o agente (regras de reserva se falhar).
+    if not chat.eh_atalho(mensagem) and lancs and ia.disponivel():
         try:
             contexto = {
                 "mes": ano_mes,
@@ -193,7 +193,11 @@ def _responder(conn: sqlite3.Connection, uid: int, ano_mes: str, mensagem: str, 
             return {"resposta": texto, "intencao": "ia", "dados": {}, "fonte": "ia", "aviso": None}
         except ia.IaIndisponivel as e:
             log.warning("ia indisponivel: %s", e)
-            resp["aviso"] = "IA indisponível agora; respondi pelas regras."
+            if resp["intencao"] == "desconhecida":  # as regras não têm o que dizer
+                resp["resposta"] = "Não consegui responder agora. Tente de novo em instantes ou use um dos atalhos."
+                resp["aviso"] = "IA indisponível agora."
+            else:
+                resp["aviso"] = "IA indisponível agora; respondi pelas regras."
     return resp
 
 
