@@ -47,6 +47,10 @@ CREATE TABLE IF NOT EXISTS lancamentos (
     ordem            INTEGER NOT NULL DEFAULT 0,
     chave_cliente    TEXT,
     parcela          INTEGER NOT NULL DEFAULT 0 CHECK (parcela >= 0),
+    parcelas_total   INTEGER NOT NULL DEFAULT 0 CHECK (parcelas_total >= 0),
+    valor_total_centavos INTEGER NOT NULL DEFAULT 0 CHECK (valor_total_centavos >= 0),
+    saida_itens      TEXT NOT NULL DEFAULT '[]',
+    entrada_itens    TEXT NOT NULL DEFAULT '[]',
     FOREIGN KEY (usuario_id, ano_mes) REFERENCES meses(usuario_id, ano_mes) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_lanc_mes ON lancamentos(usuario_id, ano_mes, ordem);
@@ -115,9 +119,14 @@ def init_db() -> None:
         else:
             conn.executescript(SCHEMA_V2)
             conn.execute(f"PRAGMA user_version = {VERSAO_ESQUEMA}")
-        # coluna nova em bancos que já existiam (0 = linha sem parcela)
-        if "parcela" not in {r["name"] for r in conn.execute("PRAGMA table_info(lancamentos)")}:
-            conn.execute("ALTER TABLE lancamentos ADD COLUMN parcela INTEGER NOT NULL DEFAULT 0 CHECK (parcela >= 0)")
+        # colunas novas em bancos que já existiam (0 = linha sem parcela)
+        existentes = {r["name"] for r in conn.execute("PRAGMA table_info(lancamentos)")}
+        for coluna in ("parcela", "parcelas_total", "valor_total_centavos"):
+            if coluna not in existentes:
+                conn.execute(f"ALTER TABLE lancamentos ADD COLUMN {coluna} INTEGER NOT NULL DEFAULT 0 CHECK ({coluna} >= 0)")
+        for coluna in ("saida_itens", "entrada_itens"):  # listas em JSON
+            if coluna not in existentes:
+                conn.execute(f"ALTER TABLE lancamentos ADD COLUMN {coluna} TEXT NOT NULL DEFAULT '[]'")
         conn.commit()
         conn.execute("PRAGMA foreign_keys = ON")
     finally:

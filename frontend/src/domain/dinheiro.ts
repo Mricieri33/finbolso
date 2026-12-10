@@ -22,6 +22,11 @@ export function somarCentavos(valores: number[]): number | null {
   return total <= MAX_CENTAVOS ? total : null;
 }
 
+/** O histórico da calculadora só vale se ainda somar o valor da caixa (que pode ter sido digitado por cima). */
+export function itensValidos(itens: number[], valor: number): number[] {
+  return itens.length && somarCentavos(itens) === valor ? itens : [];
+}
+
 /**
  * Lê o que a pessoa digitou ("1.234,56", "1234,5", "1234.56", "R$ 10") e devolve centavos.
  * Vazio vale 0. Texto inválido ou negativo devolve null.

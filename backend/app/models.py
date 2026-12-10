@@ -11,12 +11,20 @@ AnoMes = Annotated[str, StringConstraints(pattern=ANO_MES_RE)]
 Categoria = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 
 
+# Valores somados na calculadora, um a um.
+Itens = Annotated[list[Annotated[int, Field(gt=0, le=MAX_CENTAVOS)]], Field(max_length=200)]
+
+
 class LancamentoIn(BaseModel):
     categoria: Categoria
     saida_centavos: int = Field(0, ge=0, le=MAX_CENTAVOS)
     entrada_centavos: int = Field(0, ge=0, le=MAX_CENTAVOS)
     # Número da parcela paga (0 = sem parcela). Ausente na edição = mantém o valor atual.
     parcela: int | None = Field(None, ge=0, le=MAX_PARCELA)
+    parcelas_total: int | None = Field(None, ge=0, le=MAX_PARCELA)
+    valor_total_centavos: int | None = Field(None, ge=0, le=MAX_CENTAVOS)
+    saida_itens: Itens | None = None
+    entrada_itens: Itens | None = None
 
 
 class LancamentoCriar(LancamentoIn):
@@ -28,6 +36,10 @@ class Lancamento(LancamentoIn):
     id: int
     ordem: int
     parcela: int = 0
+    parcelas_total: int = 0
+    valor_total_centavos: int = 0
+    saida_itens: list[int] = []
+    entrada_itens: list[int] = []
 
 
 class OrdemIn(BaseModel):

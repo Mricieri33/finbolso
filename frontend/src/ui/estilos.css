@@ -108,6 +108,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .modal ol { padding-left: 20px; margin: 0; }
 .modal { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .modal input.grande { min-height: 64px; font-size: 2rem; font-weight: 600; }
+.parcelamento { display: grid; gap: 10px; }
+.lado-a-lado { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.situacao { margin: 0; font-weight: 600; color: var(--verde); }
 .calculadora { display: grid; gap: 8px; }
 .calculadora .somar { display: flex; gap: 8px; }
 .calculadora .somar .btn { white-space: nowrap; }

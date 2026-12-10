@@ -8,9 +8,15 @@ export interface Lancamento {
   ordem: number;
   /** Número da parcela paga; 0 ou ausente = sem parcela. */
   parcela?: number;
+  /** Quantidade de parcelas e valor total da compra; 0 ou ausente = não informado. */
+  parcelas_total?: number;
+  valor_total_centavos?: number;
+  /** Valores somados na calculadora, um a um. */
+  saida_itens?: number[];
+  entrada_itens?: number[];
 }
 
-export type LancamentoEntrada = Pick<Lancamento, "categoria" | "saida_centavos" | "entrada_centavos" | "parcela">;
+export type LancamentoEntrada = Pick<Lancamento, "categoria" | "saida_centavos" | "entrada_centavos" | "parcela" | "parcelas_total" | "valor_total_centavos" | "saida_itens" | "entrada_itens">;
 
 export interface Resumo {
   total_saidas: number;

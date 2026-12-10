@@ -39,6 +39,8 @@ def test_banco_existente_ganha_a_coluna_sem_perder_dados(tmp_path, monkeypatch):
     con = sqlite3.connect(caminho)
     con.executescript(
         """ALTER TABLE lancamentos DROP COLUMN parcela;
+           ALTER TABLE lancamentos DROP COLUMN parcelas_total;
+           ALTER TABLE lancamentos DROP COLUMN valor_total_centavos;
            INSERT INTO usuarios (email, senha_hash, criado_em) VALUES ('a@exemplo.com', 'x', '');
            INSERT INTO meses (usuario_id, ano_mes) VALUES (1, '2026-12');
            INSERT INTO lancamentos (usuario_id, ano_mes, categoria, saida_centavos) VALUES (1, '2026-12', 'Antigo', 777);"""
@@ -50,3 +52,25 @@ def test_banco_existente_ganha_a_coluna_sem_perder_dados(tmp_path, monkeypatch):
     con = sqlite3.connect(caminho)
     assert con.execute("SELECT categoria, saida_centavos, parcela FROM lancamentos").fetchall() == [("Antigo", 777, 0)]
     con.close()
+
+
+def test_total_da_compra_e_copiado_ate_quitar(tmp_path, monkeypatch):
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "teste.db"))
+    from app.main import app
+
+    with TestClient(app) as c:
+        entrar(c)
+        c.post("/api/meses", json={"ano_mes": "2026-12"})
+        c.post(URL, json={"categoria": "TV", "saida_centavos": 10000, "parcela": 2,
+                          "parcelas_total": 3, "valor_total_centavos": 30000})
+        campos = ("saida_centavos", "parcela", "parcelas_total", "valor_total_centavos")
+
+        c.post("/api/meses", json={"ano_mes": "2027-01"})
+        jan = c.get("/api/meses/2027-01/lancamentos").json()[0]
+        assert [jan[k] for k in campos] == [10000, 3, 3, 30000]
+
+        # quitada: o mês seguinte mantém a categoria, sem cobrar de novo
+        c.post("/api/meses", json={"ano_mes": "2027-02"})
+        fev = c.get("/api/meses/2027-02/lancamentos").json()[0]
+        assert fev["categoria"] == "TV"
+        assert [fev[k] for k in campos] == [0, 0, 0, 0]

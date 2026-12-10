@@ -1,4 +1,5 @@
 """Acesso ao banco: funções simples sobre sqlite3. Tudo é filtrado por usuario_id (uid)."""
+import json
 import sqlite3
 
 
@@ -6,7 +7,18 @@ class MesJaExiste(Exception):
     pass
 
 
-_COLS_LANC = "id, categoria, saida_centavos, entrada_centavos, ordem, parcela"
+_COLS_LANC = "id, categoria, saida_centavos, entrada_centavos, ordem, parcela, parcelas_total, valor_total_centavos, saida_itens, entrada_itens"
+
+
+def _lancamento(row: sqlite3.Row) -> dict:
+    d = dict(row)
+    d["saida_itens"] = json.loads(d["saida_itens"])
+    d["entrada_itens"] = json.loads(d["entrada_itens"])
+    return d
+
+
+def _json_ou_nada(itens: list[int] | None) -> str | None:
+    return None if itens is None else json.dumps(itens)
 
 
 def listar_meses(conn: sqlite3.Connection, uid: int) -> list[dict]:
@@ -34,17 +46,25 @@ def mes_anterior(conn: sqlite3.Connection, uid: int, ano_mes: str) -> str | None
 
 def criar_mes(conn: sqlite3.Connection, uid: int, ano_mes: str) -> dict:
     """Cria o mês copiando categorias e valores do anterior (uma única vez).
-    Linhas parceladas avançam para a parcela seguinte."""
+    Linhas parceladas avançam para a parcela seguinte; as já quitadas vêm sem valor e sem parcela."""
     if obter_mes(conn, uid, ano_mes):
         raise MesJaExiste(ano_mes)
     anterior = mes_anterior(conn, uid, ano_mes)
     try:
         conn.execute("INSERT INTO meses (usuario_id, ano_mes, copiado_de) VALUES (?, ?, ?)", (uid, ano_mes, anterior))
         if anterior:
+            quitada = "(parcelas_total > 0 AND parcela >= parcelas_total)"
             conn.execute(
-                """INSERT INTO lancamentos (usuario_id, ano_mes, categoria, saida_centavos, entrada_centavos, ordem, parcela)
-                   SELECT ?, ?, categoria, saida_centavos, entrada_centavos, ordem,
-                          CASE WHEN parcela > 0 THEN MIN(parcela + 1, 999) ELSE 0 END
+                f"""INSERT INTO lancamentos (usuario_id, ano_mes, categoria, saida_centavos, entrada_centavos, ordem,
+                                             parcela, parcelas_total, valor_total_centavos, saida_itens, entrada_itens)
+                   SELECT ?, ?, categoria,
+                          CASE WHEN {quitada} THEN 0 ELSE saida_centavos END,
+                          entrada_centavos, ordem,
+                          CASE WHEN {quitada} OR parcela = 0 THEN 0 ELSE MIN(parcela + 1, 999) END,
+                          CASE WHEN {quitada} THEN 0 ELSE parcelas_total END,
+                          CASE WHEN {quitada} THEN 0 ELSE valor_total_centavos END,
+                          CASE WHEN {quitada} THEN '[]' ELSE saida_itens END,
+                          entrada_itens
                    FROM lancamentos WHERE usuario_id = ? AND ano_mes = ? ORDER BY ordem, id""",
                 (uid, ano_mes, uid, anterior),
             )
@@ -60,14 +80,14 @@ def listar_lancamentos(conn: sqlite3.Connection, uid: int, ano_mes: str) -> list
         f"SELECT {_COLS_LANC} FROM lancamentos WHERE usuario_id = ? AND ano_mes = ? ORDER BY ordem, id",
         (uid, ano_mes),
     ).fetchall()
-    return [dict(r) for r in rows]
+    return [_lancamento(r) for r in rows]
 
 
 def _por_chave(conn: sqlite3.Connection, uid: int, chave: str) -> dict | None:
     row = conn.execute(
         f"SELECT {_COLS_LANC} FROM lancamentos WHERE usuario_id = ? AND chave_cliente = ?", (uid, chave)
     ).fetchone()
-    return dict(row) if row else None
+    return _lancamento(row) if row else None
 
 
 def criar_lancamento(conn: sqlite3.Connection, uid: int, ano_mes: str, dados: dict, chave: str | None = None) -> dict:
@@ -79,10 +99,11 @@ def criar_lancamento(conn: sqlite3.Connection, uid: int, ano_mes: str, dados: di
     ).fetchone()[0]
     try:
         cur = conn.execute(
-            "INSERT INTO lancamentos (usuario_id, ano_mes, categoria, saida_centavos, entrada_centavos, ordem, chave_cliente, parcela) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO lancamentos (usuario_id, ano_mes, categoria, saida_centavos, entrada_centavos, ordem, chave_cliente, parcela, "
+            "parcelas_total, valor_total_centavos, saida_itens, entrada_itens) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (uid, ano_mes, dados["categoria"], dados["saida_centavos"], dados["entrada_centavos"], ordem, chave,
-             dados.get("parcela") or 0),
+             dados.get("parcela") or 0, dados.get("parcelas_total") or 0, dados.get("valor_total_centavos") or 0,
+             json.dumps(dados.get("saida_itens") or []), json.dumps(dados.get("entrada_itens") or [])),
         )
     except sqlite3.IntegrityError:  # corrida: duas requisições com a mesma chave
         conn.rollback()
@@ -97,14 +118,18 @@ def obter_lancamento(conn: sqlite3.Connection, uid: int, ano_mes: str, lid: int)
     row = conn.execute(
         f"SELECT {_COLS_LANC} FROM lancamentos WHERE id = ? AND usuario_id = ? AND ano_mes = ?", (lid, uid, ano_mes)
     ).fetchone()
-    return dict(row) if row else None
+    return _lancamento(row) if row else None
 
 
 def atualizar_lancamento(conn: sqlite3.Connection, uid: int, ano_mes: str, lid: int, dados: dict) -> dict | None:
     cur = conn.execute(
-        "UPDATE lancamentos SET categoria = ?, saida_centavos = ?, entrada_centavos = ?, parcela = COALESCE(?, parcela) "
+        "UPDATE lancamentos SET categoria = ?, saida_centavos = ?, entrada_centavos = ?, parcela = COALESCE(?, parcela), "
+        "parcelas_total = COALESCE(?, parcelas_total), valor_total_centavos = COALESCE(?, valor_total_centavos), "
+        "saida_itens = COALESCE(?, saida_itens), entrada_itens = COALESCE(?, entrada_itens) "
         "WHERE id = ? AND usuario_id = ? AND ano_mes = ?",
-        (dados["categoria"], dados["saida_centavos"], dados["entrada_centavos"], dados.get("parcela"), lid, uid, ano_mes),
+        (dados["categoria"], dados["saida_centavos"], dados["entrada_centavos"], dados.get("parcela"),
+         dados.get("parcelas_total"), dados.get("valor_total_centavos"),
+         _json_ou_nada(dados.get("saida_itens")), _json_ou_nada(dados.get("entrada_itens")), lid, uid, ano_mes),
     )
     conn.commit()
     return obter_lancamento(conn, uid, ano_mes, lid) if cur.rowcount else None

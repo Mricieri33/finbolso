@@ -1,7 +1,8 @@
 import { calcularResumo } from "../domain/calculos";
 import { trocarIdNoHistorico, type Passo } from "../domain/desfazer";
-import { formatarNumero, parseReais } from "../domain/dinheiro";
+import { formatarNumero, itensValidos, parseReais } from "../domain/dinheiro";
 import { ehIdLocal, idsPendentes } from "../domain/fila";
+import type { Parcelamento } from "../domain/parcelas";
 import type { Lancamento, LancamentoEntrada } from "../domain/tipos";
 import { api, ehIndisponivel, ehSemSessao, ErroApi, marcarOffline } from "../api/cliente";
 import { enfileirar, lerFila, novoId, novoIdLocal, pendentes } from "../sync/fila";
@@ -40,6 +41,8 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
   }
   const dadosDe = (l: Lancamento): LancamentoEntrada => ({
     categoria: l.categoria, saida_centavos: l.saida_centavos, entrada_centavos: l.entrada_centavos, parcela: l.parcela ?? 0,
+    parcelas_total: l.parcelas_total ?? 0, valor_total_centavos: l.valor_total_centavos ?? 0,
+    saida_itens: l.saida_itens ?? [], entrada_itens: l.entrada_itens ?? [],
   });
 
   const campos = (tr: HTMLElement) => [...tr.querySelectorAll<HTMLInputElement>("input")];
@@ -85,6 +88,19 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
     return { id, ordem: lista.find((l) => l.id === id)?.ordem ?? 0, ...dados };
   }
 
+  /** O parcelamento da linha fica guardado em atributos data-* do <tr>. */
+  const lerParcela = (tr: HTMLElement): Parcelamento => ({
+    numero: Number(tr.dataset.parcela ?? 0),
+    quantidade: Number(tr.dataset.quantidade ?? 0),
+    total: Number(tr.dataset.total ?? 0),
+  });
+  const camposParcela = (p: Parcelamento) => ({ parcela: p.numero, parcelas_total: p.quantidade, valor_total_centavos: p.total });
+
+  type Caixa = "saida" | "entrada";
+  /** Histórico da calculadora de cada caixa, também guardado no <tr>. */
+  const lerItens = (tr: HTMLElement, caixa: Caixa): number[] => JSON.parse(tr.dataset[`${caixa}Itens`] ?? "[]") as number[];
+  const guardarItens = (tr: HTMLElement, caixa: Caixa, itens: number[]) => (tr.dataset[`${caixa}Itens`] = JSON.stringify(itens));
+
   async function salvar(tr: Linha): Promise<void> {
     if (!estado.detalhe) return;
     const [cat, sai, ent] = campos(tr) as [HTMLInputElement, HTMLInputElement, HTMLInputElement];
@@ -102,7 +118,8 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
       return;
     }
     cat.setAttribute("aria-invalid", "false");
-    const dados = { categoria, saida_centavos: saida, entrada_centavos: entrada, parcela: Number(tr.dataset.parcela ?? 0) };
+    const dados = { categoria, saida_centavos: saida, entrada_centavos: entrada, ...camposParcela(lerParcela(tr)),
+      saida_itens: itensValidos(lerItens(tr, "saida"), saida), entrada_itens: itensValidos(lerItens(tr, "entrada"), entrada) };
     if (novo) tr.dataset.chave ||= novoId(); // mesma chave se a criação for repetida
     try {
       const salvo = await gravar(estado.detalhe.ano_mes, novo ? null : Number(tr.dataset.id), dados, tr.dataset.chave ?? novoId());
@@ -298,32 +315,38 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
     const cat = campo("Categoria", l?.categoria ?? "", { type: "text", maxlength: 60, autocomplete: "off", placeholder: "Ex.: Moradia" });
     const sai = campo("Valor da saída", l && l.saida_centavos ? formatarNumero(l.saida_centavos) : "", { type: "text", inputmode: "decimal", class: "num", placeholder: "0,00" });
     const ent = campo("Valor da entrada", l && l.entrada_centavos ? formatarNumero(l.entrada_centavos) : "", { type: "text", inputmode: "decimal", class: "num", placeholder: "0,00" });
-    for (const [input, tipo] of [[sai, "Saída"], [ent, "Entrada"]] as const) {
+    for (const [input, tipo, caixa] of [[sai, "Saída", "saida"], [ent, "Entrada", "entrada"]] as const) {
       input.addEventListener("click", () => {
         input.blur(); // evita o teclado do celular abrir atrás da janela
         const categoria = cat.value.trim();
-        abrirValor(categoria ? `${tipo} — ${categoria}` : tipo, input.value, (valor) => {
-          if (valor === input.value) return;
+        const itens = itensValidos(lerItens(tr, caixa), parseReais(input.value) ?? 0);
+        abrirValor(categoria ? `${tipo} — ${categoria}` : tipo, input.value, itens, (valor, novos) => {
+          if (valor === input.value && JSON.stringify(novos) === JSON.stringify(itens)) return;
           input.value = valor;
+          guardarItens(tr, caixa, novos);
           fila(tr);
         });
       });
     }
-    const rotuloParcela = (n: number) => (n ? `${n}ª` : "—");
-    const par = h("button", { type: "button", class: "btn secundario caixa-parcela", "aria-label": "Parcela paga", disabled: desab }, rotuloParcela(l?.parcela ?? 0));
+    const rotuloParcela = ({ numero, quantidade }: Parcelamento) => (!numero ? "—" : quantidade ? `${numero}/${quantidade}` : `${numero}ª`);
+    const inicial = { numero: l?.parcela ?? 0, quantidade: l?.parcelas_total ?? 0, total: l?.valor_total_centavos ?? 0 };
+    const par = h("button", { type: "button", class: "btn secundario caixa-parcela", "aria-label": "Parcelas", disabled: desab }, rotuloParcela(inicial));
     par.addEventListener("click", () => {
       const categoria = cat.value.trim();
+      const itens = itensValidos(lerItens(tr, "saida"), parseReais(sai.value) ?? 0);
       abrirValor(
         categoria ? `Parcela — ${categoria}` : "Parcela",
         sai.value, // o valor da parcela é a saída da linha
-        (valor, n) => {
-          if (valor === sai.value && n === Number(tr.dataset.parcela ?? 0)) return;
+        itens,
+        (valor, novos, p) => {
+          if (valor === sai.value && JSON.stringify(novos) === JSON.stringify(itens) && JSON.stringify(p) === JSON.stringify(lerParcela(tr))) return;
           sai.value = valor;
-          tr.dataset.parcela = String(n);
-          par.textContent = rotuloParcela(n);
+          guardarItens(tr, "saida", novos);
+          Object.assign(tr.dataset, { parcela: String(p.numero), quantidade: String(p.quantidade), total: String(p.total) });
+          par.textContent = rotuloParcela(p);
           fila(tr);
         },
-        Number(tr.dataset.parcela ?? 0),
+        lerParcela(tr),
       );
     });
     const del = h("button", { type: "button", class: "btn icone perigo", "aria-label": "Excluir linha", disabled: desab }, "✕");
@@ -350,7 +373,9 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
         aviso(e instanceof ErroApi ? e.message : "Não foi possível excluir", true);
       }
     });
-    const tr: Linha = h("tr", l ? { "data-id": l.id, "data-parcela": l.parcela ?? 0 } : {}, h("td", { class: "arrastar" }, criarAlca(() => tr, desab)), h("td", {}, cat), h("td", {}, sai), h("td", {}, ent), h("td", { class: "parcela" }, par), h("td", { class: "acao" }, del));
+    const tr: Linha = h("tr", l ? { "data-id": l.id, "data-parcela": inicial.numero, "data-quantidade": inicial.quantidade, "data-total": inicial.total } : {}, h("td", { class: "arrastar" }, criarAlca(() => tr, desab)), h("td", {}, cat), h("td", {}, sai), h("td", {}, ent), h("td", { class: "parcela" }, par), h("td", { class: "acao" }, del));
+    guardarItens(tr, "saida", l?.saida_itens ?? []);
+    guardarItens(tr, "entrada", l?.entrada_itens ?? []);
     return tr;
   }
 
