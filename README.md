@@ -146,3 +146,7 @@ Configuração da máquina fica no `.env`, fora do Git; use o `.env.example` com
 
 - Lembrete no dia 1 de cada mês.
 - Persistir os limites de tentativas.
+
+## Licença
+
+[MIT](LICENSE)
