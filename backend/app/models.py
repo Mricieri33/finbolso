@@ -4,6 +4,7 @@ from typing import Annotated, Any
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 MAX_CENTAVOS = 10**12
+MAX_PARCELA = 999
 ANO_MES_RE = r"^\d{4}-(0[1-9]|1[0-2])$"
 
 AnoMes = Annotated[str, StringConstraints(pattern=ANO_MES_RE)]
@@ -14,6 +15,8 @@ class LancamentoIn(BaseModel):
     categoria: Categoria
     saida_centavos: int = Field(0, ge=0, le=MAX_CENTAVOS)
     entrada_centavos: int = Field(0, ge=0, le=MAX_CENTAVOS)
+    # Número da parcela paga (0 = sem parcela). Ausente na edição = mantém o valor atual.
+    parcela: int | None = Field(None, ge=0, le=MAX_PARCELA)
 
 
 class LancamentoCriar(LancamentoIn):
@@ -24,6 +27,7 @@ class LancamentoCriar(LancamentoIn):
 class Lancamento(LancamentoIn):
     id: int
     ordem: int
+    parcela: int = 0
 
 
 class MesIn(BaseModel):

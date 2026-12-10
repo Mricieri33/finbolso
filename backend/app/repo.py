@@ -6,7 +6,7 @@ class MesJaExiste(Exception):
     pass
 
 
-_COLS_LANC = "id, categoria, saida_centavos, entrada_centavos, ordem"
+_COLS_LANC = "id, categoria, saida_centavos, entrada_centavos, ordem, parcela"
 
 
 def listar_meses(conn: sqlite3.Connection, uid: int) -> list[dict]:
@@ -33,7 +33,8 @@ def mes_anterior(conn: sqlite3.Connection, uid: int, ano_mes: str) -> str | None
 
 
 def criar_mes(conn: sqlite3.Connection, uid: int, ano_mes: str) -> dict:
-    """Cria o mês copiando categorias e valores do anterior (uma única vez)."""
+    """Cria o mês copiando categorias e valores do anterior (uma única vez).
+    Linhas parceladas avançam para a parcela seguinte."""
     if obter_mes(conn, uid, ano_mes):
         raise MesJaExiste(ano_mes)
     anterior = mes_anterior(conn, uid, ano_mes)
@@ -41,8 +42,9 @@ def criar_mes(conn: sqlite3.Connection, uid: int, ano_mes: str) -> dict:
         conn.execute("INSERT INTO meses (usuario_id, ano_mes, copiado_de) VALUES (?, ?, ?)", (uid, ano_mes, anterior))
         if anterior:
             conn.execute(
-                """INSERT INTO lancamentos (usuario_id, ano_mes, categoria, saida_centavos, entrada_centavos, ordem)
-                   SELECT ?, ?, categoria, saida_centavos, entrada_centavos, ordem
+                """INSERT INTO lancamentos (usuario_id, ano_mes, categoria, saida_centavos, entrada_centavos, ordem, parcela)
+                   SELECT ?, ?, categoria, saida_centavos, entrada_centavos, ordem,
+                          CASE WHEN parcela > 0 THEN MIN(parcela + 1, 999) ELSE 0 END
                    FROM lancamentos WHERE usuario_id = ? AND ano_mes = ? ORDER BY ordem, id""",
                 (uid, ano_mes, uid, anterior),
             )
@@ -77,9 +79,10 @@ def criar_lancamento(conn: sqlite3.Connection, uid: int, ano_mes: str, dados: di
     ).fetchone()[0]
     try:
         cur = conn.execute(
-            "INSERT INTO lancamentos (usuario_id, ano_mes, categoria, saida_centavos, entrada_centavos, ordem, chave_cliente) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (uid, ano_mes, dados["categoria"], dados["saida_centavos"], dados["entrada_centavos"], ordem, chave),
+            "INSERT INTO lancamentos (usuario_id, ano_mes, categoria, saida_centavos, entrada_centavos, ordem, chave_cliente, parcela) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (uid, ano_mes, dados["categoria"], dados["saida_centavos"], dados["entrada_centavos"], ordem, chave,
+             dados.get("parcela") or 0),
         )
     except sqlite3.IntegrityError:  # corrida: duas requisições com a mesma chave
         conn.rollback()
@@ -99,9 +102,9 @@ def obter_lancamento(conn: sqlite3.Connection, uid: int, ano_mes: str, lid: int)
 
 def atualizar_lancamento(conn: sqlite3.Connection, uid: int, ano_mes: str, lid: int, dados: dict) -> dict | None:
     cur = conn.execute(
-        "UPDATE lancamentos SET categoria = ?, saida_centavos = ?, entrada_centavos = ? "
+        "UPDATE lancamentos SET categoria = ?, saida_centavos = ?, entrada_centavos = ?, parcela = COALESCE(?, parcela) "
         "WHERE id = ? AND usuario_id = ? AND ano_mes = ?",
-        (dados["categoria"], dados["saida_centavos"], dados["entrada_centavos"], lid, uid, ano_mes),
+        (dados["categoria"], dados["saida_centavos"], dados["entrada_centavos"], dados.get("parcela"), lid, uid, ano_mes),
     )
     conn.commit()
     return obter_lancamento(conn, uid, ano_mes, lid) if cur.rowcount else None

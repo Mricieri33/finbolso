@@ -6,9 +6,11 @@ export interface Lancamento {
   saida_centavos: number;
   entrada_centavos: number;
   ordem: number;
+  /** Número da parcela paga; 0 ou ausente = sem parcela. */
+  parcela?: number;
 }
 
-export type LancamentoEntrada = Pick<Lancamento, "categoria" | "saida_centavos" | "entrada_centavos">;
+export type LancamentoEntrada = Pick<Lancamento, "categoria" | "saida_centavos" | "entrada_centavos" | "parcela">;
 
 export interface Resumo {
   total_saidas: number;

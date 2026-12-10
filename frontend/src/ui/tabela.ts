@@ -20,7 +20,7 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
   const tabela = h(
     "table",
     { class: "tabela" },
-    h("thead", {}, h("tr", {}, h("th", {}, "Categoria"), h("th", {}, "Saída (R$)"), h("th", {}, "Entrada (R$)"), h("th", { class: "acao" }, ""))),
+    h("thead", {}, h("tr", {}, h("th", {}, "Categoria"), h("th", {}, "Saída (R$)"), h("th", {}, "Entrada (R$)"), h("th", { class: "parcela" }, "Parcelas"), h("th", { class: "acao" }, ""))),
     corpo,
   );
   const botaoAdd = h("button", { type: "button", class: "btn secundario", onclick: () => adicionarLinha(true) }, "+ Adicionar linha");
@@ -87,7 +87,7 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
       return;
     }
     cat.setAttribute("aria-invalid", "false");
-    const dados = { categoria, saida_centavos: saida, entrada_centavos: entrada };
+    const dados = { categoria, saida_centavos: saida, entrada_centavos: entrada, parcela: Number(tr.dataset.parcela ?? 0) };
     if (novo) tr.dataset.chave ||= novoId(); // mesma chave se a criação for repetida
     try {
       const salvo = await gravar(estado.detalhe.ano_mes, novo ? null : Number(tr.dataset.id), dados, tr.dataset.chave ?? novoId());
@@ -154,6 +154,23 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
         });
       });
     }
+    const rotuloParcela = (n: number) => (n ? `${n}ª` : "—");
+    const par = h("button", { type: "button", class: "btn secundario caixa-parcela", "aria-label": "Parcela paga", disabled: desab }, rotuloParcela(l?.parcela ?? 0));
+    par.addEventListener("click", () => {
+      const categoria = cat.value.trim();
+      abrirValor(
+        categoria ? `Parcela — ${categoria}` : "Parcela",
+        sai.value, // o valor da parcela é a saída da linha
+        (valor, n) => {
+          if (valor === sai.value && n === Number(tr.dataset.parcela ?? 0)) return;
+          sai.value = valor;
+          tr.dataset.parcela = String(n);
+          par.textContent = rotuloParcela(n);
+          fila(tr);
+        },
+        Number(tr.dataset.parcela ?? 0),
+      );
+    });
     const del = h("button", { type: "button", class: "btn icone perigo", "aria-label": "Excluir linha", disabled: desab }, "✕");
     let armado: number | undefined;
     del.addEventListener("click", async () => {
@@ -178,7 +195,7 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
         aviso(e instanceof ErroApi ? e.message : "Não foi possível excluir", true);
       }
     });
-    const tr: Linha = h("tr", l ? { "data-id": l.id } : {}, h("td", {}, cat), h("td", {}, sai), h("td", {}, ent), h("td", { class: "acao" }, del));
+    const tr: Linha = h("tr", l ? { "data-id": l.id, "data-parcela": l.parcela ?? 0 } : {}, h("td", {}, cat), h("td", {}, sai), h("td", {}, ent), h("td", { class: "parcela" }, par), h("td", { class: "acao" }, del));
     return tr;
   }
 

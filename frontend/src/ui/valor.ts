@@ -3,10 +3,13 @@ import { aviso, h, limpar } from "./dom";
 
 /**
  * Janela ampliada de um valor (saída ou entrada), com calculadora opcional:
- * cada parcela adicionada entra na soma, e o total vai para o campo "Valor".
+ * cada quantia adicionada entra na soma, e o total vai para o campo "Valor".
+ * Com `numeroParcela` (0 = nenhuma), a janela também pede o número da parcela paga.
  */
-export function abrirValor(titulo: string, atual: string, aoAplicar: (valor: string) => void): void {
+export function abrirValor(titulo: string, atual: string, aoAplicar: (valor: string, numeroParcela: number) => void, numeroParcela?: number): void {
   let parcelas: number[] = [];
+  const numero = h("input", { type: "text", inputmode: "numeric", class: "num grande", value: numeroParcela || "", placeholder: "Ex.: 3", maxlength: 3, autocomplete: "off" });
+  const campoNumero = numeroParcela === undefined ? null : h("label", {}, "Nº da parcela paga", numero);
 
   const valor = h("input", { type: "text", inputmode: "decimal", class: "num grande", value: atual, placeholder: "0,00", autocomplete: "off" });
   const parcela = h("input", { type: "text", inputmode: "decimal", class: "num", placeholder: "0,00", autocomplete: "off", enterkeyhint: "enter", "aria-label": "Valor a somar" });
@@ -88,11 +91,16 @@ export function abrirValor(titulo: string, atual: string, aoAplicar: (valor: str
         const centavos = parseReais(valor.value);
         valor.setAttribute("aria-invalid", String(centavos === null));
         if (centavos === null) return aviso("Valor inválido. Use números, ex.: 1.234,56", true);
+        const n = numero.value.trim();
+        const numeroValido = /^\d{0,3}$/.test(n);
+        numero.setAttribute("aria-invalid", String(!numeroValido));
+        if (!numeroValido) return aviso("Número da parcela inválido. Use de 1 a 999.", true);
         fechar();
-        aoAplicar(centavos ? formatarNumero(centavos) : "");
+        aoAplicar(centavos ? formatarNumero(centavos) : "", Number(n));
       },
     },
     h("h2", {}, titulo),
+    campoNumero,
     h("label", {}, "Valor (R$)", valor),
     alternar,
     calculadora,
@@ -100,6 +108,7 @@ export function abrirValor(titulo: string, atual: string, aoAplicar: (valor: str
   );
   fundo.append(form);
   document.body.append(fundo);
-  valor.focus();
-  valor.select();
+  const primeiro = campoNumero ? numero : valor;
+  primeiro.focus();
+  primeiro.select();
 }

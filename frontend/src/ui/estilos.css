@@ -52,6 +52,15 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .tabela input[aria-invalid="true"], .modal input[aria-invalid="true"] { border-color: var(--vermelho); background: var(--vermelho-claro); }
 .tabela input.num, input.num { text-align: right; }
 .tabela th.acao, .tabela td.acao { width: 56px; text-align: center; }
+.tabela th.parcela, .tabela td.parcela { width: 64px; text-align: center; }
+.tabela .caixa-parcela { width: 100%; padding: 0; }
+@media (max-width: 480px) {
+  .tabela th { font-size: .7rem; padding: 4px 1px; }
+  .tabela input { padding: 0 4px; font-size: .9rem; }
+  .tabela th.parcela, .tabela td.parcela { width: 52px; }
+  .tabela th.acao, .tabela td.acao { width: 46px; }
+  .tabela td.acao .btn { min-width: 44px; }
+}
 .tabela .btn.armado { font-size: .7rem; padding: 0 4px; }
 .tabela-wrap > .btn { margin-top: 8px; width: 100%; }
 .vazio { color: var(--suave); text-align: center; padding: 12px; }
