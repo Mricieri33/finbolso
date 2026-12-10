@@ -2,6 +2,12 @@
 
 Controle financeiro de bolso: lançamentos mensais de entradas e saídas, resumo, comparação entre meses e um chat que ajuda a analisar o orçamento. Feito para rodar no próprio computador e ser usado pelo celular como app (PWA), sem expor nada à internet.
 
+| Lançamentos | Agente Ricieri | Comparação |
+|---|---|---|
+| <img src="prints/lancamentos.png" width="250" alt="Tela de lançamentos do mês"> | <img src="prints/agente.png" width="250" alt="Painel do Agente Ricieri"> | <img src="prints/comparacao.png" width="250" alt="Gráficos de comparação entre meses"> |
+
+*Dados fictícios, gerados por `scripts/seed_exemplo.py`.*
+
 ## Funcionalidades
 
 - Lançamentos por mês; um mês novo começa como cópia do anterior.
@@ -140,4 +146,3 @@ Configuração da máquina fica no `.env`, fora do Git; use o `.env.example` com
 
 - Lembrete no dia 1 de cada mês.
 - Persistir os limites de tentativas.
-- Capturas de tela com os dados de demonstração.
