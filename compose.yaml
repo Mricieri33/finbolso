@@ -1,0 +1,17 @@
+services:
+  finbolso:
+    build: .
+    image: finbolso
+    container_name: finbolso
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_PATH: data/finbolso.db
+      FRONTEND_DIST: frontend/dist
+      BACKUP_DIR: /backups
+    ports:
+      # só localhost: não trocar por "8000:8000" (exporia o app na rede)
+      - "127.0.0.1:${PORT:-8000}:8000"
+    volumes:
+      - ./data:/app/data
+      - ${BACKUP_DIR:-./backups}:/backups

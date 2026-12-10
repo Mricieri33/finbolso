@@ -1,0 +1,13 @@
+*
+!backend/requirements.txt
+!backend/app
+!scripts
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/sw-template.js
+!frontend/src
+!frontend/public
+**/__pycache__
