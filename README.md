@@ -70,7 +70,3 @@ DB_PATH=data/demo.db BACKUP_DIR= .venv/bin/uvicorn app.main:app --app-dir backen
 ```
 
 Login de demonstração: `demo@exemplo.com`, com a senha definida em `scripts/seed_exemplo.py`.
-
-## Licença
-
-[MIT](LICENSE)
