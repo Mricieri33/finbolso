@@ -16,6 +16,12 @@ export function formatarBRL(centavos: number): string {
   return n.startsWith("-") ? `-R$ ${n.slice(1)}` : `R$ ${n}`;
 }
 
+/** Soma valores em centavos. Total acima do limite devolve null. */
+export function somarCentavos(valores: number[]): number | null {
+  const total = valores.reduce((soma, v) => soma + v, 0);
+  return total <= MAX_CENTAVOS ? total : null;
+}
+
 /**
  * Lê o que a pessoa digitou ("1.234,56", "1234,5", "1234.56", "R$ 10") e devolve centavos.
  * Vazio vale 0. Texto inválido ou negativo devolve null.

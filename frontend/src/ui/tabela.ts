@@ -6,6 +6,7 @@ import { api, ehIndisponivel, ehSemSessao, ErroApi, marcarOffline } from "../api
 import { enfileirar, lerFila, novoId, novoIdLocal, pendentes } from "../sync/fila";
 import { aviso, h, limpar } from "./dom";
 import { estado } from "./estado";
+import { abrirValor } from "./valor";
 
 type Linha = HTMLTableRowElement & { cadeia?: Promise<void> };
 
@@ -142,6 +143,17 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
     const cat = campo("Categoria", l?.categoria ?? "", { type: "text", maxlength: 60, autocomplete: "off", placeholder: "Ex.: Moradia" });
     const sai = campo("Valor da saída", l && l.saida_centavos ? formatarNumero(l.saida_centavos) : "", { type: "text", inputmode: "decimal", class: "num", placeholder: "0,00" });
     const ent = campo("Valor da entrada", l && l.entrada_centavos ? formatarNumero(l.entrada_centavos) : "", { type: "text", inputmode: "decimal", class: "num", placeholder: "0,00" });
+    for (const [input, tipo] of [[sai, "Saída"], [ent, "Entrada"]] as const) {
+      input.addEventListener("click", () => {
+        input.blur(); // evita o teclado do celular abrir atrás da janela
+        const categoria = cat.value.trim();
+        abrirValor(categoria ? `${tipo} — ${categoria}` : tipo, input.value, (valor) => {
+          if (valor === input.value) return;
+          input.value = valor;
+          fila(tr);
+        });
+      });
+    }
     const del = h("button", { type: "button", class: "btn icone perigo", "aria-label": "Excluir linha", disabled: desab }, "✕");
     let armado: number | undefined;
     del.addEventListener("click", async () => {
