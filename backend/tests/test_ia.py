@@ -6,6 +6,8 @@ from ajuda import H, entrar
 from fastapi.testclient import TestClient
 
 from app import ia
+from app.agente import Ferramentas
+from app.db import connect
 
 
 @pytest.fixture()
@@ -34,7 +36,7 @@ def test_com_chave_pergunta_livre_vai_para_ia(c, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "chave-falsa-de-teste")
     vistos = {}
 
-    def falso(pergunta, contexto):
+    def falso(pergunta, contexto, ferramentas):
         vistos["p"], vistos["ctx"] = pergunta, contexto
         return "Resposta da IA"
 
@@ -116,3 +118,51 @@ def test_erro_de_rede_vira_indisponivel(monkeypatch):
     with pytest.raises(ia.IaIndisponivel) as e:
         ia._chamar("p", {})
     assert "chave-falsa" not in str(e.value)
+
+
+def _gemini_simulado(monkeypatch, *partes):
+    """Cada chamada HTTP devolve a próxima parte; guarda os corpos enviados."""
+    monkeypatch.setenv("GEMINI_API_KEY", "chave-falsa-de-teste")
+    fila, enviados = list(partes), []
+
+    def post(url, headers, json, timeout):
+        enviados.append(json)
+        parte = fila.pop(0) if len(fila) > 1 else fila[0]
+        return httpx.Response(200, json={"candidates": [{"content": {"role": "model", "parts": [parte]}}]})
+
+    monkeypatch.setattr(httpx, "post", post)
+    return enviados
+
+
+def _pedido(nome, **args):
+    return {"functionCall": {"name": nome, "args": args}, "thoughtSignature": "assinatura"}
+
+
+def test_agente_consulta_ferramenta_e_responde(c, monkeypatch):
+    enviados = _gemini_simulado(monkeypatch, _pedido("ver_mes", ano_mes="2026-11"), {"text": "Moradia pesa."})
+    r = _chat(c, "posso comprar um carro?")
+    assert r["fonte"] == "ia" and r["resposta"] == "Moradia pesa."
+    modelo, retorno = enviados[1]["contents"][1:]
+    assert modelo["parts"][0]["thoughtSignature"] == "assinatura"
+    dados = retorno["parts"][0]["functionResponse"]["response"]
+    assert dados["categorias_saida_centavos"] == {"Moradia": 150000}
+
+
+def test_agente_para_no_limite_de_rodadas(c, monkeypatch):
+    enviados = _gemini_simulado(monkeypatch, _pedido("listar_meses"))
+    r = _chat(c, "posso comprar um carro?")
+    assert r["fonte"] == "regras" and "IA indisponível" in r["aviso"]
+    assert len(enviados) == ia.MAX_RODADAS
+    assert enviados[-1]["toolConfig"]["functionCallingConfig"]["mode"] == "NONE"
+
+
+def test_ferramentas_nao_enxergam_outra_conta(c):
+    conn = connect()
+    try:
+        outro = Ferramentas(conn, 999)
+        assert outro.executar("listar_meses", {}) == {"meses": []}
+        assert outro.executar("comparar_meses", {}) == {"meses": []}
+        assert "erro" in outro.executar("ver_mes", {"ano_mes": "2026-11"})
+        assert "erro" in outro.executar("apagar_tudo", {})
+    finally:
+        conn.close()

@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 
 from . import auth, chat, events, ia, repo
+from .agente import Ferramentas
 from .auth import UsuarioAtual, exigir_cabecalho, usuario_atual
 from .config import get_settings
 from .db import get_conn
@@ -188,7 +189,7 @@ def _responder(conn: sqlite3.Connection, uid: int, ano_mes: str, mensagem: str, 
                 contexto["mes_anterior"] = ant
                 contexto["categorias_saida_mes_anterior_centavos"] = dict(
                     chat.agrupar_saidas(repo.listar_lancamentos(conn, uid, ant)))
-            texto = ia.perguntar(uid, mensagem, contexto)
+            texto = ia.perguntar(uid, mensagem, contexto, Ferramentas(conn, uid))
             return {"resposta": texto, "intencao": "ia", "dados": {}, "fonte": "ia", "aviso": None}
         except ia.IaIndisponivel as e:
             log.warning("ia indisponivel: %s", e)

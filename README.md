@@ -7,7 +7,7 @@ Controle financeiro de bolso: lançamentos mensais de entradas e saídas, resumo
 - Lançamentos por mês; um mês novo começa como cópia do anterior.
 - Resumo (entradas, saídas, sobra) e comparação entre meses com gráfico.
 - Chat de análise por regras (onde cortar, maior gasto, sobra, comparação).
-- IA opcional (Google Gemini) para perguntas livres, com volta para as regras se ela não estiver disponível.
+- Agente de IA opcional (Google Gemini) para perguntas livres: consulta seus meses por conta própria, só leitura, com volta para as regras se não estiver disponível.
 - PWA instalável, com fila offline: o que for lançado sem conexão é enviado depois.
 - Várias contas com dados isolados; cadastro só por convite de uso único.
 - Backup automático do banco.
@@ -109,7 +109,7 @@ O backup também roda ao iniciar o app e alguns minutos após cada alteração. 
 
 ## IA e privacidade
 
-A IA só é ativada se houver `GEMINI_API_KEY` no `.env`. Nesse caso, perguntas livres enviam ao Google o texto da pergunta e um resumo do mês (categorias e valores), nunca e-mail ou identificação do usuário. No plano gratuito, o Google pode usar esse conteúdo para melhorar produtos.
+A IA só é ativada se houver `GEMINI_API_KEY` no `.env`. Nesse caso, perguntas livres enviam ao Google o texto da pergunta e resumos de meses (categorias e valores): o mês aberto e os que o agente consultar, nunca e-mail ou identificação do usuário. No plano gratuito, o Google pode usar esse conteúdo para melhorar produtos.
 
 ## Segredos
 
