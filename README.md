@@ -45,13 +45,27 @@ Para ativar, preencha `GEMINI_API_KEY` no `.env`. Perguntas digitadas enviam ao 
 
 ## Segurança
 
-Feito para rede privada: **não exponha à internet** (não use `tailscale funnel`).
+Feito para rede privada. O recomendado é **não expor à internet**.
 
 Opcional no Linux, para isolar o container da sua rede local:
 
 ```bash
 sudo scripts/bloquear-rede-local.sh instalar
 ```
+
+## Expor na internet (opcional, por sua conta e risco)
+
+Qualquer pessoa com o endereço verá a tela de login. O app não tem redefinição de senha pelo usuário nem registro de acessos, e o limite de tentativas de login zera quando ele reinicia. Antes, use senhas longas e únicas em todas as contas.
+
+Com o Tailscale Funnel, que já entrega HTTPS e não exige abrir porta no roteador:
+
+```bash
+tailscale funnel --bg 8000          # ativa e mostra o endereço público
+tailscale funnel status             # confere
+tailscale funnel --https=443 off    # desativa
+```
+
+Não use redirecionamento de porta no roteador nem publique `8000:8000` no `compose.yaml`: o app ficaria em HTTP, com a senha trafegando sem criptografia.
 
 ## Desenvolvimento
 
