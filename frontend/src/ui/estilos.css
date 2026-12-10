@@ -54,6 +54,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .tabela th.acao, .tabela td.acao { width: 56px; text-align: center; }
 .tabela th.parcela, .tabela td.parcela { width: 64px; text-align: center; }
 .tabela .caixa-parcela { width: 100%; padding: 0; }
+.tabela th.arrastar, .tabela td.arrastar { width: 28px; padding: 0; }
+.alca { width: 28px; min-height: var(--alvo); padding: 0; border: 0; background: none; color: var(--suave); font-size: 1.2rem; cursor: grab; touch-action: none; user-select: none; }
+.alca:disabled { opacity: .45; cursor: not-allowed; }
+.tabela tr.arrastando { opacity: .6; outline: 2px dashed var(--verde); }
+.tabela tr.arrastando .alca { cursor: grabbing; }
 @media (max-width: 480px) {
   .tabela th { font-size: .7rem; padding: 4px 1px; }
   .tabela input { padding: 0 4px; font-size: .9rem; }
@@ -62,7 +67,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .tabela td.acao .btn { min-width: 44px; }
 }
 .tabela .btn.armado { font-size: .7rem; padding: 0 4px; }
-.tabela-wrap > .btn { margin-top: 8px; width: 100%; }
+.tabela-wrap > .botoes { margin-top: 8px; }
 .vazio { color: var(--suave); text-align: center; padding: 12px; }
 .dica { color: var(--suave); font-size: .9rem; }
 

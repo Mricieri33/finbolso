@@ -18,6 +18,9 @@ export function abrirValor(titulo: string, atual: string, aoAplicar: (valor: str
   const calculadora = h("div", { class: "calculadora", hidden: true }, h("div", { class: "somar" }, parcela, somar), lista);
   const alternar = h("button", { type: "button", class: "btn secundario", "aria-expanded": "false" }, "🧮 Calculadora");
   const cancelar = h("button", { type: "button", class: "btn secundario" }, "Cancelar");
+  const excluirParcela = numeroParcela
+    ? h("button", { type: "button", class: "btn perigo" }, "Excluir parcela")
+    : null;
   const fundo = h("div", { class: "modal-fundo", role: "dialog", "aria-modal": "true", "aria-label": titulo });
 
   const fechar = () => fundo.remove();
@@ -77,6 +80,11 @@ export function abrirValor(titulo: string, atual: string, aoAplicar: (valor: str
     if (!calculadora.hidden) parcela.focus();
   });
   cancelar.addEventListener("click", fechar);
+  // tira só a marcação de parcela; o valor da linha continua como estava
+  excluirParcela?.addEventListener("click", () => {
+    fechar();
+    aoAplicar(atual, 0);
+  });
   fundo.addEventListener("click", (e) => e.target === fundo && fechar());
   fundo.addEventListener("keydown", (e) => e.key === "Escape" && fechar());
 
@@ -104,6 +112,7 @@ export function abrirValor(titulo: string, atual: string, aoAplicar: (valor: str
     h("label", {}, "Valor (R$)", valor),
     alternar,
     calculadora,
+    excluirParcela,
     h("div", { class: "botoes" }, h("button", { type: "submit", class: "btn" }, "Aplicar"), cancelar),
   );
   fundo.append(form);

@@ -110,6 +110,18 @@ def atualizar_lancamento(conn: sqlite3.Connection, uid: int, ano_mes: str, lid: 
     return obter_lancamento(conn, uid, ano_mes, lid) if cur.rowcount else None
 
 
+def reordenar_lancamentos(conn: sqlite3.Connection, uid: int, ano_mes: str, ids: list[int]) -> bool:
+    """Grava a nova ordem. `ids` precisa conter exatamente as linhas do mês, sem repetição."""
+    if sorted(ids) != sorted(l["id"] for l in listar_lancamentos(conn, uid, ano_mes)):
+        return False
+    conn.executemany(
+        "UPDATE lancamentos SET ordem = ? WHERE id = ? AND usuario_id = ? AND ano_mes = ?",
+        [(posicao, lid, uid, ano_mes) for posicao, lid in enumerate(ids, 1)],
+    )
+    conn.commit()
+    return True
+
+
 def excluir_lancamento(conn: sqlite3.Connection, uid: int, ano_mes: str, lid: int) -> bool:
     cur = conn.execute(
         "DELETE FROM lancamentos WHERE id = ? AND usuario_id = ? AND ano_mes = ?", (lid, uid, ano_mes)

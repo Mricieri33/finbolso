@@ -30,6 +30,10 @@ class Lancamento(LancamentoIn):
     parcela: int = 0
 
 
+class OrdemIn(BaseModel):
+    ids: list[int] = Field(max_length=1000)
+
+
 class MesIn(BaseModel):
     ano_mes: AnoMes
 

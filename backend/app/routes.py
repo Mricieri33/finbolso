@@ -12,7 +12,7 @@ from .config import get_settings
 from .db import get_conn
 from .models import (
     ANO_MES_RE, AnaliseIn, CadastroIn, ChatIn, ChatOut, ComparacaoMes, Lancamento, LancamentoCriar,
-    LancamentoIn, LoginIn, Mes, MesDetalhe, MesIn, Resumo, UsuarioOut,
+    LancamentoIn, LoginIn, Mes, MesDetalhe, MesIn, OrdemIn, Resumo, UsuarioOut,
 )
 
 # Rotas de dados: exigem login e o cabeçalho anti-CSRF nas escritas.
@@ -149,6 +149,15 @@ def atualizar_lancamento(ano_mes: AnoMesPath, lid: int, corpo: LancamentoIn, con
         raise HTTPException(404, "Lançamento não encontrado")
     events.alterado()
     return atual
+
+
+@router.put("/meses/{ano_mes}/ordem", status_code=204)
+def reordenar_lancamentos(ano_mes: AnoMesPath, corpo: OrdemIn, conn: Conn, u: UsuarioAtual):
+    _mes_ou_404(conn, u["id"], ano_mes)
+    if not repo.reordenar_lancamentos(conn, u["id"], ano_mes, corpo.ids):
+        raise HTTPException(409, "As linhas mudaram. Recarregue o mês e tente de novo.")
+    events.alterado()
+    return Response(status_code=204)
 
 
 @router.delete("/meses/{ano_mes}/lancamentos/{lid}", status_code=204)

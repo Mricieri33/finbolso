@@ -94,6 +94,7 @@ export const api = {
     requisitar<Lancamento>("PUT", `${base(anoMes)}/lancamentos/${id}`, l),
   excluirLancamento: (anoMes: string, id: number) =>
     requisitar<void>("DELETE", `${base(anoMes)}/lancamentos/${id}`),
+  reordenar: (anoMes: string, ids: number[]) => requisitar<void>("PUT", `${base(anoMes)}/ordem`, { ids }),
   comparacao: () => requisitar<ComparacaoMes[]>("GET", "/api/comparacao"),
   conversar: (anoMes: string, mensagem: string, sobraPct: number) =>
     requisitar<RespostaChat>("POST", `${base(anoMes)}/chat`, { mensagem, sobra_pct: sobraPct }),
