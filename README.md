@@ -2,17 +2,28 @@
 
 Controle financeiro pessoal que roda no seu computador e é usado pelo celular como app.
 
-| Lançamentos | Agente Ricieri | Comparação |
+| Lançamentos | Calculadora | Parcelas |
 |---|---|---|
-| <img src="prints/lancamentos.png" width="250" alt="Tela de lançamentos do mês"> | <img src="prints/agente.png" width="250" alt="Painel do Agente Ricieri"> | <img src="prints/comparacao.png" width="250" alt="Gráficos de comparação entre meses"> |
+| <img src="prints/lancamentos.png" width="250" alt="Tela de lançamentos do mês"> | <img src="prints/calculadora.png" width="250" alt="Calculadora com a lista de valores somados"> | <img src="prints/parcelas.png" width="250" alt="Compra parcelada com valor pago e restante"> |
+
+| Agente Ricieri | Comparação | Tema escuro |
+|---|---|---|
+| <img src="prints/agente.png" width="250" alt="Painel do Agente Ricieri"> | <img src="prints/comparacao.png" width="250" alt="Gráficos de comparação entre meses"> | <img src="prints/escuro.png" width="250" alt="Lançamentos no tema escuro"> |
 
 *Dados fictícios.*
 
 ## O que faz
 
 - Entradas e saídas por mês, com sobra e gráficos de comparação.
+- **Calculadora:** toque em um valor e some um a um; a lista fica salva para editar depois.
+- **Parcelas:** informe o total e a quantidade; o app calcula a parcela, o que já foi pago e o que falta, e avança no mês seguinte.
+- Arraste as linhas para mudar a ordem.
+- **Limpar valores:** zera todas as saídas, entradas ou as duas no mês aberto.
+- **Desfazer** a última ação e restaurar linhas em **Excluídos**.
+- Meses podem ser renomeados ou excluídos. Um mês excluído volta se for criado de novo.
 - **Agente Ricieri:** atalhos de análise e, com uma chave do Google Gemini (opcional), perguntas livres sobre suas finanças.
-- Funciona offline e sincroniza depois.
+- Tema claro e escuro.
+- Funciona offline e sincroniza depois (mudar ordem, renomear e restaurar precisam de conexão).
 - Várias contas, com cadastro por convite.
 - Backup automático.
 
@@ -31,7 +42,7 @@ Abra <http://127.0.0.1:8000> e crie sua conta com o convite.
 
 ## Atualização automática (opcional, Linux)
 
-Um timer verifica a cada 5 minutos se há commit novo na `main` com o CI aprovado e reconstrói o container. Precisa do [GitHub CLI](https://cli.github.com) autenticado.
+O GitHub Actions roda os testes e o build a cada push. No seu computador, um timer verifica a cada 5 minutos se há commit novo na `main` com o CI aprovado e reconstrói o container. Precisa do [GitHub CLI](https://cli.github.com) autenticado.
 
 ```bash
 scripts/atualizar.sh instalar   # liga
