@@ -12,6 +12,7 @@ import { abrirNovoMes } from "./novoMes";
 import { abrirRenomearMes } from "./renomearMes";
 import { renderResumo } from "./resumo";
 import { criarTabela } from "./tabela";
+import { botaoTema } from "./tema";
 
 
 /** Monta a aplicação dentro de `raiz`. Devolve ganchos usados pelo módulo PWA. */
@@ -47,7 +48,7 @@ export function iniciarApp(raiz: HTMLElement, usuario: Usuario) {
   raiz.append(
     faixaOffline,
     slotPwa,
-    h("header", { class: "topo" }, h("h1", {}, "finbolso"), h("div", { class: "topo-acoes" }, h("span", { class: "usuario", title: usuario.email }, usuario.email), botaoInstalar, botaoSair)),
+    h("header", { class: "topo" }, h("h1", {}, "finbolso"), h("div", { class: "topo-acoes" }, h("span", { class: "usuario", title: usuario.email }, usuario.email), botaoTema(), botaoInstalar, botaoSair)),
     h("nav", { class: "meses", "aria-label": "Seletor de mês" }, anterior, seletor, proximo, botaoRenomear, botaoNovo),
     avisoCopia,
     h("div", { class: "abas", role: "tablist" }, abaLanc, abaComp),

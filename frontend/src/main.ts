@@ -1,5 +1,6 @@
 import "./ui/estilos.css";
 import { iniciarApp } from "./ui/app";
+import { iniciarTema } from "./ui/tema";
 import { mostrarLogin } from "./ui/login";
 import { iniciarInstalacao } from "./pwa/instalar";
 import { registrarServiceWorker } from "./pwa/registrar";
@@ -17,5 +18,6 @@ async function iniciar(raiz: HTMLElement) {
   registrarServiceWorker(slotPwa);
 }
 
+iniciarTema();
 const raiz = document.getElementById("app");
 if (raiz) void iniciar(raiz);
