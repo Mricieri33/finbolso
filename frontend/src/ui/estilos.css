@@ -67,7 +67,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .tabela td.acao .btn { min-width: 44px; }
 }
 .tabela .btn.armado { font-size: .7rem; padding: 0 4px; }
-.tabela-wrap > .botoes { margin-top: 8px; }
+.tabela-wrap > .botoes { margin-top: 8px; flex-wrap: wrap; }
+.excluidos { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.excluidos li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.excluidos span { display: grid; }
+.excluidos small { color: var(--suave); }
 .vazio { color: var(--suave); text-align: center; padding: 12px; }
 .dica { color: var(--suave); font-size: .9rem; }
 
@@ -110,6 +114,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .modal input.grande { min-height: 64px; font-size: 2rem; font-weight: 600; }
 .parcelamento { display: grid; gap: 10px; }
 .lado-a-lado { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.modal select { width: 100%; min-height: var(--alvo); padding: 0 8px; font: inherit; border: 1px solid var(--borda); border-radius: 8px; background: #fff; }
 .situacao { margin: 0; font-weight: 600; color: var(--verde); }
 .calculadora { display: grid; gap: 8px; }
 .calculadora .somar { display: flex; gap: 8px; }

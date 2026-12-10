@@ -54,6 +54,15 @@ CREATE TABLE IF NOT EXISTS lancamentos (
     FOREIGN KEY (usuario_id, ano_mes) REFERENCES meses(usuario_id, ano_mes) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_lanc_mes ON lancamentos(usuario_id, ano_mes, ordem);
+-- lixeira: cada linha excluída fica aqui (em JSON) até ser restaurada
+CREATE TABLE IF NOT EXISTS excluidos (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id  INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    ano_mes     TEXT NOT NULL,
+    dados       TEXT NOT NULL,
+    excluido_em TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_excluidos_mes ON excluidos(usuario_id, ano_mes);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_lanc_chave ON lancamentos(usuario_id, chave_cliente)
     WHERE chave_cliente IS NOT NULL;
 """

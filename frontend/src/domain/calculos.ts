@@ -1,7 +1,7 @@
 /** Regras puras do domínio: totais, diferença, meses e categorias. */
 import type { CategoriaTotal, Lancamento, Mes, Resumo, SituacaoSaldo } from "./tipos";
 
-const MESES_PT = [
+export const MESES_PT = [
   "janeiro", "fevereiro", "março", "abril", "maio", "junho",
   "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
 ];

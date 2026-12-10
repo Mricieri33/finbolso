@@ -8,6 +8,7 @@ import { api, ehIndisponivel, ehSemSessao, ErroApi, marcarOffline } from "../api
 import { enfileirar, lerFila, novoId, novoIdLocal, pendentes } from "../sync/fila";
 import { aviso, h, limpar } from "./dom";
 import { estado } from "./estado";
+import { abrirExcluidos } from "./excluidos";
 import { abrirValor } from "./valor";
 
 type Linha = HTMLTableRowElement & { cadeia?: Promise<void> };
@@ -27,11 +28,13 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
   );
   const botaoAdd = h("button", { type: "button", class: "btn secundario", onclick: () => adicionarLinha(true) }, "+ Adicionar linha");
   const botaoDesfazer = h("button", { type: "button", class: "btn secundario", disabled: true, onclick: () => void desfazer() }, "↶ Desfazer");
+  const botaoExcluidos = h("button", { type: "button", class: "btn secundario", onclick: () => verExcluidos() }, "🗑 Excluídos");
   const vazio = h("p", { class: "vazio" });
-  const el = h("div", { class: "tabela-wrap" }, tabela, vazio, h("div", { class: "botoes" }, botaoAdd, botaoDesfazer));
+  const el = h("div", { class: "tabela-wrap" }, tabela, vazio, h("div", { class: "botoes" }, botaoAdd, botaoDesfazer, botaoExcluidos));
 
-  // histórico do mês aberto; some ao trocar de mês ou recarregar a página
-  let passos: Passo[] = [];
+  // um histórico por mês: trocar de mês não apaga; recarregar a página apaga
+  const historicos = new Map<string, Passo[]>();
+  let passos: Passo[] = []; // o do mês aberto
   let mesDosPassos: string | null = null;
   let desfazendo = false;
   const atualizarDesfazer = () => (botaoDesfazer.disabled = desfazendo || passos.length === 0);
@@ -260,6 +263,19 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
     aposAlterar();
   }
 
+  function verExcluidos() {
+    const mes = estado.detalhe?.ano_mes;
+    if (!mes) return;
+    if (estado.offline || pendentes() > 0) return aviso("Ver os excluídos precisa do servidor e de tudo sincronizado.", true);
+    abrirExcluidos(mes, async () => {
+      const novo = await api.obterMes(mes);
+      if (estado.detalhe?.ano_mes !== mes) return;
+      estado.detalhe = novo;
+      renderizar();
+      aoAlterar();
+    });
+  }
+
   /** Volta a última ação feita neste mês. */
   async function desfazer() {
     if (desfazendo || !estado.detalhe) return;
@@ -394,6 +410,7 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
   /** Só ajusta botão e texto (sem recriar as linhas, para não perder o foco de quem digita). */
   function aplicarOffline() {
     botaoAdd.disabled = !estado.detalhe;
+    botaoExcluidos.disabled = !estado.detalhe || estado.offline;
     vazio.textContent = estado.offline
       ? "Sem lançamentos neste mês. Toque em “+ Adicionar linha” (fica na fila até o servidor voltar)."
       : "Sem lançamentos neste mês. Toque em “+ Adicionar linha”.";
@@ -402,9 +419,11 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
   function renderizar() {
     limpar(corpo);
     const d = estado.detalhe;
-    if ((d?.ano_mes ?? null) !== mesDosPassos) {
-      passos = [];
-      mesDosPassos = d?.ano_mes ?? null;
+    const mes = d?.ano_mes ?? null;
+    if (mes !== mesDosPassos) {
+      if (mesDosPassos) historicos.set(mesDosPassos, passos);
+      passos = (mes && historicos.get(mes)) || [];
+      mesDosPassos = mes;
       atualizarDesfazer();
     }
     if (d) for (const l of d.lancamentos) corpo.append(criarLinha(l));
@@ -419,6 +438,7 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
     const l = estado.detalhe?.lancamentos.find((x) => x.id === de);
     if (l) l.id = para;
     passos = trocarIdNoHistorico(passos, de, para);
+    for (const [mes, lista] of historicos) historicos.set(mes, trocarIdNoHistorico(lista, de, para));
     marcarPendentes();
   }
 

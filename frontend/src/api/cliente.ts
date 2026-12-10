@@ -1,6 +1,6 @@
 /** Cliente HTTP tipado. Sempre caminhos relativos (/api/...). */
 import type {
-  ComparacaoMes, Lancamento, LancamentoEntrada, Mes, MesDetalhe, RespostaChat, Usuario,
+  ComparacaoMes, Excluido, Lancamento, LancamentoEntrada, Mes, MesDetalhe, RespostaChat, Usuario,
 } from "../domain/tipos";
 
 /** Sem conexão com o servidor. */
@@ -86,6 +86,7 @@ export const api = {
   logout: () => requisitar<void>("POST", "/api/auth/logout"),
   listarMeses: () => requisitar<Mes[]>("GET", "/api/meses"),
   criarMes: (anoMes: string) => requisitar<Mes>("POST", "/api/meses", { ano_mes: anoMes }),
+  renomearMes: (anoMes: string, novo: string) => requisitar<Mes>("PUT", base(anoMes), { ano_mes: novo }),
   obterMes: (anoMes: string) => requisitar<MesDetalhe>("GET", base(anoMes)),
   /** `chave` torna a criação idempotente: reenviar a mesma chave não duplica a linha. */
   criarLancamento: (anoMes: string, l: LancamentoEntrada, chave?: string) =>
@@ -95,6 +96,8 @@ export const api = {
   excluirLancamento: (anoMes: string, id: number) =>
     requisitar<void>("DELETE", `${base(anoMes)}/lancamentos/${id}`),
   reordenar: (anoMes: string, ids: number[]) => requisitar<void>("PUT", `${base(anoMes)}/ordem`, { ids }),
+  listarExcluidos: (anoMes: string) => requisitar<Excluido[]>("GET", `${base(anoMes)}/excluidos`),
+  restaurar: (anoMes: string, id: number) => requisitar<Lancamento>("POST", `${base(anoMes)}/excluidos/${id}/restaurar`),
   comparacao: () => requisitar<ComparacaoMes[]>("GET", "/api/comparacao"),
   conversar: (anoMes: string, mensagem: string, sobraPct: number) =>
     requisitar<RespostaChat>("POST", `${base(anoMes)}/chat`, { mensagem, sobra_pct: sobraPct }),

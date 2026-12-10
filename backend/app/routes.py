@@ -12,7 +12,7 @@ from .config import get_settings
 from .db import get_conn
 from .models import (
     ANO_MES_RE, AnaliseIn, CadastroIn, ChatIn, ChatOut, ComparacaoMes, Lancamento, LancamentoCriar,
-    LancamentoIn, LoginIn, Mes, MesDetalhe, MesIn, OrdemIn, Resumo, UsuarioOut,
+    LancamentoIn, LoginIn, Mes, MesDetalhe, MesIn, OrdemIn, Excluido, Resumo, UsuarioOut,
 )
 
 # Rotas de dados: exigem login e o cabeçalho anti-CSRF nas escritas.
@@ -126,6 +126,17 @@ def obter_mes(ano_mes: AnoMesPath, conn: Conn, u: UsuarioAtual):
             "resumo": repo.resumo(conn, u["id"], ano_mes)}
 
 
+@router.put("/meses/{ano_mes}", response_model=Mes)
+def renomear_mes(ano_mes: AnoMesPath, corpo: MesIn, conn: Conn, u: UsuarioAtual):
+    _mes_ou_404(conn, u["id"], ano_mes)
+    try:
+        mes = repo.renomear_mes(conn, u["id"], ano_mes, corpo.ano_mes)
+    except repo.MesJaExiste:
+        raise HTTPException(409, f"Mês {corpo.ano_mes} já existe")
+    events.alterado()
+    return mes
+
+
 @router.get("/meses/{ano_mes}/lancamentos", response_model=list[Lancamento])
 def listar_lancamentos(ano_mes: AnoMesPath, conn: Conn, u: UsuarioAtual):
     _mes_ou_404(conn, u["id"], ano_mes)
@@ -167,6 +178,22 @@ def excluir_lancamento(ano_mes: AnoMesPath, lid: int, conn: Conn, u: UsuarioAtua
         raise HTTPException(404, "Lançamento não encontrado")
     events.alterado()
     return Response(status_code=204)
+
+
+@router.get("/meses/{ano_mes}/excluidos", response_model=list[Excluido])
+def listar_excluidos(ano_mes: AnoMesPath, conn: Conn, u: UsuarioAtual):
+    _mes_ou_404(conn, u["id"], ano_mes)
+    return repo.listar_excluidos(conn, u["id"], ano_mes)
+
+
+@router.post("/meses/{ano_mes}/excluidos/{eid}/restaurar", response_model=Lancamento)
+def restaurar_excluido(ano_mes: AnoMesPath, eid: int, conn: Conn, u: UsuarioAtual):
+    _mes_ou_404(conn, u["id"], ano_mes)
+    linha = repo.restaurar_excluido(conn, u["id"], ano_mes, eid)
+    if not linha:
+        raise HTTPException(404, "Essa linha já foi restaurada")
+    events.alterado()
+    return linha
 
 
 @router.get("/meses/{ano_mes}/resumo", response_model=Resumo)

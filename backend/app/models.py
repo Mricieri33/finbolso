@@ -42,6 +42,10 @@ class Lancamento(LancamentoIn):
     entrada_itens: list[int] = []
 
 
+class Excluido(Lancamento):
+    excluido_em: str
+
+
 class OrdemIn(BaseModel):
     ids: list[int] = Field(max_length=1000)
 

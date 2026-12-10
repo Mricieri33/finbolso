@@ -9,6 +9,7 @@ import { criarComparacao } from "./comparacao";
 import { aviso, h, limpar } from "./dom";
 import { estado, type Aba } from "./estado";
 import { abrirNovoMes } from "./novoMes";
+import { abrirRenomearMes } from "./renomearMes";
 import { renderResumo } from "./resumo";
 import { criarTabela } from "./tabela";
 
@@ -24,6 +25,7 @@ export function iniciarApp(raiz: HTMLElement, usuario: Usuario) {
   const anterior = h("button", { type: "button", class: "btn icone", "aria-label": "Mês anterior" }, "◀");
   const proximo = h("button", { type: "button", class: "btn icone", "aria-label": "Mês seguinte" }, "▶");
   const botaoNovo = h("button", { type: "button", class: "btn edita", onclick: () => abrirNovoMes(aoCriarMes) }, "+ Novo mês");
+  const botaoRenomear = h("button", { type: "button", class: "btn icone secundario", "aria-label": "Renomear mês", title: "Renomear mês", onclick: () => void renomear() }, "✎");
   const avisoCopia = h("div", { class: "faixa copia", hidden: true });
   const abaLanc = h("button", { type: "button", role: "tab", onclick: () => mudarAba("lancamentos") }, "Lançamentos");
   const abaComp = h("button", { type: "button", role: "tab", onclick: () => mudarAba("comparacao") }, "Comparação");
@@ -46,7 +48,7 @@ export function iniciarApp(raiz: HTMLElement, usuario: Usuario) {
     faixaOffline,
     slotPwa,
     h("header", { class: "topo" }, h("h1", {}, "finbolso"), h("div", { class: "topo-acoes" }, h("span", { class: "usuario", title: usuario.email }, usuario.email), botaoInstalar, botaoSair)),
-    h("nav", { class: "meses", "aria-label": "Seletor de mês" }, anterior, seletor, proximo, botaoNovo),
+    h("nav", { class: "meses", "aria-label": "Seletor de mês" }, anterior, seletor, proximo, botaoRenomear, botaoNovo),
     avisoCopia,
     h("div", { class: "abas", role: "tablist" }, abaLanc, abaComp),
     msgGeral,
@@ -108,6 +110,7 @@ export function iniciarApp(raiz: HTMLElement, usuario: Usuario) {
     const i = estado.meses.findIndex((m) => m.ano_mes === estado.mesAtual);
     anterior.disabled = i <= 0;
     proximo.disabled = i < 0 || i >= estado.meses.length - 1;
+    botaoRenomear.disabled = estado.offline || i < 0;
   }
 
   function renderAvisoCopia() {
@@ -133,6 +136,7 @@ export function iniciarApp(raiz: HTMLElement, usuario: Usuario) {
   function aplicarOffline() {
     atualizarFaixa();
     botaoNovo.disabled = estado.offline; // criar mês copia o anterior no servidor
+    botaoRenomear.disabled = estado.offline || !estado.mesAtual;
     chat.aplicarOffline();
     tabela.aplicarOffline();
   }
@@ -191,6 +195,19 @@ export function iniciarApp(raiz: HTMLElement, usuario: Usuario) {
     estado.meses = await api.listarMeses();
     msgGeral.hidden = true;
     await abrirMes(mes.ano_mes);
+  }
+
+  async function renomear() {
+    const atual = estado.mesAtual;
+    if (!atual) return;
+    await sincronizarAgora(); // a fila aponta para o nome antigo: precisa estar vazia
+    if (pendentes() > 0) return aviso("Espere as alterações sincronizarem antes de renomear.", true);
+    abrirRenomearMes(atual, async (mes) => {
+      estado.avisoCopia = null;
+      estado.meses = await api.listarMeses();
+      await abrirMes(mes.ano_mes);
+      if (estado.aba === "comparacao") void comparacao.renderizar();
+    });
   }
 
   function mudarAba(aba: Aba) {

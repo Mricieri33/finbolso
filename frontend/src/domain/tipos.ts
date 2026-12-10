@@ -18,6 +18,10 @@ export interface Lancamento {
 
 export type LancamentoEntrada = Pick<Lancamento, "categoria" | "saida_centavos" | "entrada_centavos" | "parcela" | "parcelas_total" | "valor_total_centavos" | "saida_itens" | "entrada_itens">;
 
+export interface Excluido extends Lancamento {
+  excluido_em: string;
+}
+
 export interface Resumo {
   total_saidas: number;
   total_entradas: number;

@@ -75,6 +75,26 @@ def criar_mes(conn: sqlite3.Connection, uid: int, ano_mes: str) -> dict:
     return obter_mes(conn, uid, ano_mes)  # type: ignore[return-value]
 
 
+def renomear_mes(conn: sqlite3.Connection, uid: int, atual: str, novo: str) -> dict:
+    """Troca o mês/ano, levando junto os lançamentos e as referências de "copiado de"."""
+    if novo == atual:
+        return obter_mes(conn, uid, atual)  # type: ignore[return-value]
+    if obter_mes(conn, uid, novo):
+        raise MesJaExiste(novo)
+    try:
+        conn.execute("BEGIN")
+        conn.execute("PRAGMA defer_foreign_keys = ON")  # confere a chave só no commit
+        conn.execute("UPDATE meses SET ano_mes = ? WHERE usuario_id = ? AND ano_mes = ?", (novo, uid, atual))
+        conn.execute("UPDATE lancamentos SET ano_mes = ? WHERE usuario_id = ? AND ano_mes = ?", (novo, uid, atual))
+        conn.execute("UPDATE excluidos SET ano_mes = ? WHERE usuario_id = ? AND ano_mes = ?", (novo, uid, atual))
+        conn.execute("UPDATE meses SET copiado_de = ? WHERE usuario_id = ? AND copiado_de = ?", (novo, uid, atual))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return obter_mes(conn, uid, novo)  # type: ignore[return-value]
+
+
 def listar_lancamentos(conn: sqlite3.Connection, uid: int, ano_mes: str) -> list[dict]:
     rows = conn.execute(
         f"SELECT {_COLS_LANC} FROM lancamentos WHERE usuario_id = ? AND ano_mes = ? ORDER BY ordem, id",
@@ -148,11 +168,42 @@ def reordenar_lancamentos(conn: sqlite3.Connection, uid: int, ano_mes: str, ids:
 
 
 def excluir_lancamento(conn: sqlite3.Connection, uid: int, ano_mes: str, lid: int) -> bool:
-    cur = conn.execute(
-        "DELETE FROM lancamentos WHERE id = ? AND usuario_id = ? AND ano_mes = ?", (lid, uid, ano_mes)
+    """Tira a linha do mês e guarda uma cópia na lixeira."""
+    linha = obter_lancamento(conn, uid, ano_mes, lid)
+    if not linha:
+        return False
+    conn.execute(
+        "INSERT INTO excluidos (usuario_id, ano_mes, dados) VALUES (?, ?, ?)", (uid, ano_mes, json.dumps(linha))
     )
+    conn.execute("DELETE FROM lancamentos WHERE id = ? AND usuario_id = ? AND ano_mes = ?", (lid, uid, ano_mes))
     conn.commit()
-    return cur.rowcount > 0
+    return True
+
+
+def listar_excluidos(conn: sqlite3.Connection, uid: int, ano_mes: str) -> list[dict]:
+    """Lixeira do mês, da exclusão mais recente para a mais antiga."""
+    rows = conn.execute(
+        "SELECT id, dados, excluido_em FROM excluidos WHERE usuario_id = ? AND ano_mes = ? ORDER BY id DESC",
+        (uid, ano_mes),
+    ).fetchall()
+    return [{**json.loads(r["dados"]), "id": r["id"], "excluido_em": r["excluido_em"]} for r in rows]
+
+
+def restaurar_excluido(conn: sqlite3.Connection, uid: int, ano_mes: str, eid: int) -> dict | None:
+    """Devolve a linha ao mês, na posição em que estava."""
+    row = conn.execute(
+        "SELECT dados FROM excluidos WHERE id = ? AND usuario_id = ? AND ano_mes = ?", (eid, uid, ano_mes)
+    ).fetchone()
+    if not row:
+        return None
+    dados = json.loads(row["dados"])
+    # remove primeiro: se outra requisição já restaurou, não duplica
+    if not conn.execute("DELETE FROM excluidos WHERE id = ?", (eid,)).rowcount:
+        return None
+    nova = criar_lancamento(conn, uid, ano_mes, dados)
+    conn.execute("UPDATE lancamentos SET ordem = ? WHERE id = ?", (dados["ordem"], nova["id"]))
+    conn.commit()
+    return obter_lancamento(conn, uid, ano_mes, nova["id"])
 
 
 def resumo(conn: sqlite3.Connection, uid: int, ano_mes: str) -> dict:
