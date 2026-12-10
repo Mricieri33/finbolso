@@ -43,32 +43,38 @@ def _bloqueio(segundos: int) -> HTTPException:
 
 @router_auth.post("/login", response_model=UsuarioOut)
 def login(corpo: LoginIn, request: Request, resp: Response, conn: Conn):
-    chave = f"email:{corpo.email}"
-    if espera := auth.limite_login.restante(chave) or auth.limite_login_global.restante("global"):
+    visitante = auth.endereco_visitante(request)
+    chave = f"{visitante}|{corpo.email}"
+    # a tentativa é contada ANTES de conferir a senha
+    if espera := auth.limite_login_visitante.reservar(visitante):
+        raise _bloqueio(espera)
+    if espera := auth.limite_login.reservar(chave):
+        auth.limite_login_visitante.devolver(visitante)
         raise _bloqueio(espera)
     uid = auth.autenticar(conn, corpo.email, corpo.senha)
     if uid is None:
-        auth.limite_login.falha(chave)
-        auth.limite_login_global.falha("global")
         raise HTTPException(401, ERRO_LOGIN)
     auth.limite_login.zerar(chave)
+    auth.limite_login_visitante.devolver(visitante)
     _abrir_sessao(resp, request, conn, uid)
     return {"id": uid, "email": corpo.email}
 
 
 @router_auth.post("/cadastro", response_model=UsuarioOut, status_code=201)
 def cadastro(corpo: CadastroIn, request: Request, resp: Response, conn: Conn):
-    if espera := auth.limite_cadastro.restante("global"):
-        raise _bloqueio(espera)
     if msg := auth.validar_senha(corpo.senha, corpo.email):
         raise HTTPException(422, msg)
+    visitante = auth.endereco_visitante(request)
+    # conta convite inválido E e-mail repetido, senão um convite válido serve para sondar e-mails
+    if espera := auth.limite_cadastro.reservar(visitante):
+        raise _bloqueio(espera)
     try:
         uid = auth.cadastrar_com_convite(conn, corpo.convite, corpo.email, corpo.senha)
     except auth.EmailJaCadastrado:
         raise HTTPException(409, "Não foi possível concluir o cadastro")
     if uid is None:
-        auth.limite_cadastro.falha("global")
         raise HTTPException(400, "Convite inválido ou expirado")
+    auth.limite_cadastro.devolver(visitante)
     _abrir_sessao(resp, request, conn, uid)
     return {"id": uid, "email": corpo.email}
 

@@ -12,7 +12,7 @@ import secrets
 import sqlite3
 import threading
 import time
-from collections import defaultdict, deque
+from collections import deque
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
@@ -189,39 +189,62 @@ def sessao_valida(conn: sqlite3.Connection, token: str) -> dict | None:
 class Limitador:
     def __init__(self, maximo: int, janela_s: int) -> None:
         self.maximo, self.janela = maximo, janela_s
-        self._d: dict[str, deque[float]] = defaultdict(deque)
+        self._d: dict[str, deque[float]] = {}
         self._lock = threading.Lock()
 
     def _limpar(self, chave: str) -> deque[float]:
-        q = self._d[chave]
+        """Descarta tentativas vencidas. Consultar uma chave nova não cria entrada."""
+        q = self._d.get(chave, deque())
         while q and q[0] < time.monotonic() - self.janela:
             q.popleft()
+        if not q:
+            self._d.pop(chave, None)
         return q
+
+    def _espera(self, q: deque[float]) -> int:
+        if len(q) < self.maximo:
+            return 0
+        return max(1, int(q[0] + self.janela - time.monotonic()))
+
+    def _anotar(self, chave: str) -> None:
+        self._limpar(chave)
+        self._d.setdefault(chave, deque()).append(time.monotonic())
 
     def restante(self, chave: str) -> int:
         """Segundos até poder tentar de novo; 0 se liberado."""
         with self._lock:
-            q = self._limpar(chave)
-            if len(q) < self.maximo:
-                return 0
-            return max(1, int(q[0] + self.janela - time.monotonic()))
+            return self._espera(self._limpar(chave))
 
-    def falha(self, chave: str) -> None:
+    def reservar(self, chave: str) -> int:
+        """Confere e conta a tentativa num passo só, para pedidos simultâneos não passarem juntos.
+        Devolve 0 se reservou, ou os segundos de espera."""
         with self._lock:
-            self._limpar(chave).append(time.monotonic())
+            if espera := self._espera(self._limpar(chave)):
+                return espera
+            self._anotar(chave)
+            return 0
+
+    def devolver(self, chave: str) -> None:
+        """Desfaz uma reserva (a tentativa não foi uma falha)."""
+        with self._lock:
+            if q := self._d.get(chave):
+                q.pop()
+                if not q:
+                    del self._d[chave]
 
     def zerar(self, chave: str) -> None:
         with self._lock:
             self._d.pop(chave, None)
 
 
-limite_login = Limitador(maximo=5, janela_s=15 * 60)  # por e-mail
-limite_login_global = Limitador(maximo=50, janela_s=15 * 60)  # todos juntos (atrás do proxy o IP é sempre o mesmo)
-limite_cadastro = Limitador(maximo=10, janela_s=15 * 60)
+# Nenhum limite de login é só por e-mail ou global: um estranho não consegue travar a conta de outro.
+limite_login = Limitador(maximo=5, janela_s=15 * 60)  # por visitante + e-mail
+limite_login_visitante = Limitador(maximo=50, janela_s=15 * 60)  # por visitante, somando todos os e-mails
+limite_cadastro = Limitador(maximo=10, janela_s=15 * 60)  # por visitante
 
 
 def zerar_limites() -> None:
-    for lim in (limite_login, limite_login_global, limite_cadastro):
+    for lim in (limite_login, limite_login_visitante, limite_cadastro):
         lim._d.clear()
 
 
@@ -243,6 +266,13 @@ def usuario_atual(request: Request, conn: Annotated[sqlite3.Connection, Depends(
 
 
 UsuarioAtual = Annotated[dict, Depends(usuario_atual)]
+
+
+def endereco_visitante(request: Request) -> str:
+    """Atrás do tailscale serve todo pedido chega do mesmo IP; o proxy informa o real em X-Forwarded-For.
+    Vale o último item, que é o acrescentado pelo proxy (os anteriores o visitante pode inventar)."""
+    ultimo = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
+    return ultimo or (request.client.host if request.client else "")
 
 
 def cookie_seguro(request: Request) -> bool:

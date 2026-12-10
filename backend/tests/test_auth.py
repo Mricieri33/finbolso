@@ -1,4 +1,5 @@
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from ajuda import H, SENHA, criar_conta, entrar
@@ -70,6 +71,49 @@ def test_limite_de_tentativas_de_login(app_):
     assert codigos == [401] * 5 + [429]
     r = app_.post("/api/auth/login", json={"email": "a@exemplo.com", "senha": SENHA})  # até a senha certa espera
     assert r.status_code == 429 and "retry-after" in r.headers
+
+
+def _tentar(app_, email, senha, ip):
+    return app_.post("/api/auth/login", json={"email": email, "senha": senha},
+                     headers={"X-Forwarded-For": ip}).status_code
+
+
+def test_estranho_nao_trava_a_conta_de_outro(app_):
+    criar_conta()
+    for i in range(60):  # estouro do limite do atacante, em vários e-mails
+        _tentar(app_, "a@exemplo.com" if i < 10 else f"x{i}@exemplo.com", "errada-errada", "100.64.0.9")
+    assert _tentar(app_, "a@exemplo.com", SENHA, "100.64.0.9") == 429
+    assert _tentar(app_, "a@exemplo.com", SENHA, "100.64.0.1") == 200
+
+
+def test_ip_inventado_antes_do_proxy_nao_escapa_do_limite(app_):
+    criar_conta()
+    codigos = [_tentar(app_, "a@exemplo.com", "errada-errada", f"10.0.0.{i}, 100.64.0.9") for i in range(6)]
+    assert codigos == [401] * 5 + [429]
+
+
+def test_tentativas_simultaneas_respeitam_o_limite():
+    lim = auth.Limitador(maximo=5, janela_s=60)
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        esperas = list(pool.map(lim.reservar, ["k"] * 20))
+    assert esperas.count(0) == 5
+
+
+def test_consultar_nao_cria_entrada():
+    lim = auth.Limitador(maximo=5, janela_s=60)
+    assert lim.restante("nova") == 0
+    assert lim._d == {}
+
+
+def test_sondar_email_no_cadastro_tem_limite_por_visitante(app_):
+    criar_conta()
+    corpo = {"email": "a@exemplo.com", "senha": SENHA, "convite": _convite()}
+
+    def cadastrar(ip, **extra):
+        return app_.post("/api/auth/cadastro", json=corpo | extra, headers={"X-Forwarded-For": ip}).status_code
+
+    assert [cadastrar("100.64.0.9") for _ in range(11)] == [409] * 10 + [429]
+    assert cadastrar("100.64.0.1", email="novo@exemplo.com") == 201  # outro visitante não é afetado
 
 
 def test_dados_exigem_sessao(app_):
