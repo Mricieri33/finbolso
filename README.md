@@ -29,6 +29,18 @@ docker compose exec finbolso python scripts/criar_convite.py
 
 Abra <http://127.0.0.1:8000> e crie sua conta com o convite.
 
+## Atualização automática (opcional, Linux)
+
+Um timer verifica a cada 5 minutos se há commit novo na `main` com o CI aprovado e reconstrói o container. Precisa do [GitHub CLI](https://cli.github.com) autenticado.
+
+```bash
+scripts/atualizar.sh instalar   # liga
+scripts/atualizar.sh remover    # desliga
+journalctl --user -u finbolso-atualizar   # log
+```
+
+Quem conseguir dar push na `main` passa a rodar código no seu computador: proteja a conta com autenticação em duas etapas.
+
 ## Usar no celular
 
 Com o [Tailscale](https://tailscale.com) no computador e no celular:
