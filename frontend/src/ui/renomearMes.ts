@@ -4,8 +4,8 @@ import type { Mes } from "../domain/tipos";
 import { aviso, h } from "./dom";
 import { estado } from "./estado";
 
-/** Modal "Renomear mês": troca o mês e o ano, mantendo os lançamentos. */
-export function abrirRenomearMes(atual: string, aoRenomear: (mes: Mes) => Promise<void>): void {
+/** Modal "Editar mês": renomeia (mantendo os lançamentos) ou exclui o mês. */
+export function abrirRenomearMes(atual: string, aoRenomear: (mes: Mes) => Promise<void>, aoExcluir: () => Promise<void>): void {
   const [anoAtual = "", mesAtual = ""] = atual.split("-");
   const mes = h("select", {}, ...MESES_PT.map((nome, i) => {
     const v = String(i + 1).padStart(2, "0");
@@ -15,7 +15,29 @@ export function abrirRenomearMes(atual: string, aoRenomear: (mes: Mes) => Promis
   const info = h("p", { class: "dica" });
   const salvar = h("button", { type: "submit", class: "btn" }, "Salvar");
   const cancelar = h("button", { type: "button", class: "btn secundario" }, "Cancelar");
-  const fundo = h("div", { class: "modal-fundo", role: "dialog", "aria-modal": "true", "aria-label": "Renomear mês" });
+  const excluir = h("button", { type: "button", class: "btn perigo" }, "Excluir mês");
+  const alerta = h("p", { class: "erro", role: "alert", hidden: true }, `Excluir ${rotuloMes(atual)} e todas as linhas dele? Para recuperar, crie esse mês de novo.`);
+  const fundo = h("div", { class: "modal-fundo", role: "dialog", "aria-modal": "true", "aria-label": "Editar mês" });
+
+  // dois toques: o primeiro só avisa
+  excluir.addEventListener("click", async () => {
+    if (alerta.hidden) {
+      alerta.hidden = false;
+      excluir.textContent = "Confirmar exclusão";
+      excluir.classList.add("armado");
+      return;
+    }
+    excluir.disabled = true;
+    try {
+      await api.excluirMes(atual);
+      fechar();
+      aviso(`${rotuloMes(atual)} excluído`);
+      await aoExcluir();
+    } catch (err) {
+      aviso(err instanceof ErroApi ? err.message : "Não foi possível excluir o mês", true);
+      excluir.disabled = false;
+    }
+  });
 
   const novo = () => `${ano.value.trim()}-${mes.value}`;
   const fechar = () => fundo.remove();
@@ -51,10 +73,12 @@ export function abrirRenomearMes(atual: string, aoRenomear: (mes: Mes) => Promis
         }
       },
     },
-    h("h2", {}, "Renomear mês"),
+    h("h2", {}, "Editar mês"),
     h("div", { class: "lado-a-lado" }, h("label", {}, "Mês", mes), h("label", {}, "Ano", ano)),
     info,
     h("div", { class: "botoes" }, salvar, cancelar),
+    alerta,
+    excluir,
   );
   fundo.append(form);
   document.body.append(fundo);

@@ -119,6 +119,19 @@ def criar_mes(corpo: MesIn, conn: Conn, u: UsuarioAtual):
     return mes
 
 
+@router.get("/meses-excluidos", response_model=list[str])
+def meses_excluidos(conn: Conn, u: UsuarioAtual):
+    return repo.meses_excluidos(conn, u["id"])
+
+
+@router.delete("/meses/{ano_mes}", status_code=204)
+def excluir_mes(ano_mes: AnoMesPath, conn: Conn, u: UsuarioAtual):
+    _mes_ou_404(conn, u["id"], ano_mes)
+    repo.excluir_mes(conn, u["id"], ano_mes)
+    events.alterado()
+    return Response(status_code=204)
+
+
 @router.get("/meses/{ano_mes}", response_model=MesDetalhe)
 def obter_mes(ano_mes: AnoMesPath, conn: Conn, u: UsuarioAtual):
     mes = _mes_ou_404(conn, u["id"], ano_mes)

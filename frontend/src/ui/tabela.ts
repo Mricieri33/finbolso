@@ -442,5 +442,14 @@ export function criarTabela(aoAlterar: () => void, sincronizarAgora: () => void)
     marcarPendentes();
   }
 
-  return { el, renderizar, aplicarOffline, marcarPendentes, trocarId };
+  /** Mês excluído: o histórico de desfazer dele não vale mais. */
+  function esquecer(mes: string) {
+    historicos.delete(mes);
+    if (mes !== mesDosPassos) return;
+    passos = [];
+    mesDosPassos = null;
+    atualizarDesfazer();
+  }
+
+  return { el, renderizar, aplicarOffline, marcarPendentes, trocarId, esquecer };
 }

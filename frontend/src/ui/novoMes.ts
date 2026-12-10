@@ -14,10 +14,12 @@ export function abrirNovoMes(aoCriar: (mes: Mes) => Promise<void>): void {
   const fundo = h("div", { class: "modal-fundo", role: "dialog", "aria-modal": "true", "aria-label": "Novo mês" });
 
   const fechar = () => fundo.remove();
+  let excluidos: string[] = [];
   const atualizarInfo = () => {
     const v = campo.value.trim();
     if (!anoMesValido(v)) info.textContent = "Use o formato AAAA-MM, ex.: 2026-12.";
     else if (estado.meses.some((m) => m.ano_mes === v)) info.textContent = `${rotuloMes(v)} já existe.`;
+    else if (excluidos.includes(v)) info.textContent = `${rotuloMes(v)} foi excluído antes: as linhas dele vão voltar.`;
     else {
       const ant = mesAnteriorExistente(estado.meses, v);
       info.textContent = ant ? `Vai copiar categorias e valores de ${rotuloMes(ant)}.` : "Sem mês anterior: abre vazio.";
@@ -54,6 +56,10 @@ export function abrirNovoMes(aoCriar: (mes: Mes) => Promise<void>): void {
   fundo.append(form);
   document.body.append(fundo);
   atualizarInfo();
+  void api.mesesExcluidos().then((lista) => {
+    excluidos = lista;
+    atualizarInfo();
+  }).catch(() => {}); // sem essa lista, só o texto de ajuda fica genérico
   campo.focus();
   campo.select();
 }

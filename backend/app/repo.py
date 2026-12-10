@@ -46,10 +46,12 @@ def mes_anterior(conn: sqlite3.Connection, uid: int, ano_mes: str) -> str | None
 
 def criar_mes(conn: sqlite3.Connection, uid: int, ano_mes: str) -> dict:
     """Cria o mês copiando categorias e valores do anterior (uma única vez).
+    Se o mês tinha sido excluído, as linhas dele voltam no lugar da cópia.
     Linhas parceladas avançam para a parcela seguinte; as já quitadas vêm sem valor e sem parcela."""
     if obter_mes(conn, uid, ano_mes):
         raise MesJaExiste(ano_mes)
-    anterior = mes_anterior(conn, uid, ano_mes)
+    guardadas = _linhas_do_mes_excluido(conn, uid, ano_mes)
+    anterior = None if guardadas else mes_anterior(conn, uid, ano_mes)
     try:
         conn.execute("INSERT INTO meses (usuario_id, ano_mes, copiado_de) VALUES (?, ?, ?)", (uid, ano_mes, anterior))
         if anterior:
@@ -72,7 +74,43 @@ def criar_mes(conn: sqlite3.Connection, uid: int, ano_mes: str) -> dict:
     except Exception:
         conn.rollback()
         raise
+    for linha in guardadas:
+        restaurar_excluido(conn, uid, ano_mes, linha["id"])
     return obter_mes(conn, uid, ano_mes)  # type: ignore[return-value]
+
+
+def _linhas_do_mes_excluido(conn: sqlite3.Connection, uid: int, ano_mes: str) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT id FROM excluidos WHERE usuario_id = ? AND ano_mes = ? AND json_extract(dados, '$.do_mes') "
+        "ORDER BY id",
+        (uid, ano_mes),
+    ).fetchall()
+
+
+def meses_excluidos(conn: sqlite3.Connection, uid: int) -> list[str]:
+    """Meses excluídos que ainda têm linhas para voltar."""
+    rows = conn.execute(
+        "SELECT DISTINCT ano_mes FROM excluidos WHERE usuario_id = ? AND json_extract(dados, '$.do_mes') "
+        "AND ano_mes NOT IN (SELECT ano_mes FROM meses WHERE usuario_id = ?) ORDER BY ano_mes",
+        (uid, uid),
+    ).fetchall()
+    return [r["ano_mes"] for r in rows]
+
+
+def excluir_mes(conn: sqlite3.Connection, uid: int, ano_mes: str) -> None:
+    """Apaga o mês; as linhas vão para a lixeira, marcadas para voltar se ele for recriado."""
+    try:
+        conn.executemany(
+            "INSERT INTO excluidos (usuario_id, ano_mes, dados) VALUES (?, ?, ?)",
+            [(uid, ano_mes, json.dumps({**l, "do_mes": True})) for l in listar_lancamentos(conn, uid, ano_mes)],
+        )
+        conn.execute("DELETE FROM lancamentos WHERE usuario_id = ? AND ano_mes = ?", (uid, ano_mes))
+        conn.execute("DELETE FROM meses WHERE usuario_id = ? AND ano_mes = ?", (uid, ano_mes))
+        conn.execute("UPDATE meses SET copiado_de = NULL WHERE usuario_id = ? AND copiado_de = ?", (uid, ano_mes))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
 
 
 def renomear_mes(conn: sqlite3.Connection, uid: int, atual: str, novo: str) -> dict:

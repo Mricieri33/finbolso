@@ -25,7 +25,7 @@ export function iniciarApp(raiz: HTMLElement, usuario: Usuario) {
   const anterior = h("button", { type: "button", class: "btn icone", "aria-label": "Mês anterior" }, "◀");
   const proximo = h("button", { type: "button", class: "btn icone", "aria-label": "Mês seguinte" }, "▶");
   const botaoNovo = h("button", { type: "button", class: "btn edita", onclick: () => abrirNovoMes(aoCriarMes) }, "+ Novo mês");
-  const botaoRenomear = h("button", { type: "button", class: "btn icone secundario", "aria-label": "Renomear mês", title: "Renomear mês", onclick: () => void renomear() }, "✎");
+  const botaoRenomear = h("button", { type: "button", class: "btn icone secundario", "aria-label": "Editar mês", title: "Renomear ou excluir mês", onclick: () => void renomear() }, "✎");
   const avisoCopia = h("div", { class: "faixa copia", hidden: true });
   const abaLanc = h("button", { type: "button", role: "tab", onclick: () => mudarAba("lancamentos") }, "Lançamentos");
   const abaComp = h("button", { type: "button", role: "tab", onclick: () => mudarAba("comparacao") }, "Comparação");
@@ -206,6 +206,14 @@ export function iniciarApp(raiz: HTMLElement, usuario: Usuario) {
       estado.avisoCopia = null;
       estado.meses = await api.listarMeses();
       await abrirMes(mes.ano_mes);
+      if (estado.aba === "comparacao") void comparacao.renderizar();
+    }, async () => {
+      tabela.esquecer(atual);
+      estado.avisoCopia = null;
+      avisoCopia.hidden = true;
+      estado.detalhe = null;
+      estado.mesAtual = null;
+      await carregar(); // abre o mês mais recente que sobrou
       if (estado.aba === "comparacao") void comparacao.renderizar();
     });
   }

@@ -87,6 +87,8 @@ export const api = {
   listarMeses: () => requisitar<Mes[]>("GET", "/api/meses"),
   criarMes: (anoMes: string) => requisitar<Mes>("POST", "/api/meses", { ano_mes: anoMes }),
   renomearMes: (anoMes: string, novo: string) => requisitar<Mes>("PUT", base(anoMes), { ano_mes: novo }),
+  excluirMes: (anoMes: string) => requisitar<void>("DELETE", base(anoMes)),
+  mesesExcluidos: () => requisitar<string[]>("GET", "/api/meses-excluidos"),
   obterMes: (anoMes: string) => requisitar<MesDetalhe>("GET", base(anoMes)),
   /** `chave` torna a criação idempotente: reenviar a mesma chave não duplica a linha. */
   criarLancamento: (anoMes: string, l: LancamentoEntrada, chave?: string) =>
